@@ -73,6 +73,7 @@
   const navigateAndFocus = (s) => { navigate(s); const t = tabs.active(); if (t && toUrl(s)) t.webview.focus(); };
   document.getElementById('go').addEventListener('click', () => navigateAndFocus(url.value));
   url.addEventListener('keydown', e => {
+    if (suggestKey(e)) return; // the suggestions list (below) takes ↑ ↓, Enter and Esc
     if (e.key === 'Enter') navigateAndFocus(url.value);
     if (e.key === 'Escape') { // undo what was typed
       const t = tabs.active();
@@ -517,6 +518,84 @@
       if (item.action === 'close-group') tabs.closeGroup(group.id);
     });
   }
+
+  // ---- address bar suggestions (renderer/suggest.js): open tabs, quick open, saved groups ----
+  const suggestBox = byId('suggest');
+  const SUGGEST_ICON = { tab: '⇥', bookmark: '⭐', group: '🗂', go: '🌐', search: '🔍' };
+  let suggestions = [];
+  let chosen = -1;
+  function closeSuggest() {
+    suggestBox.hidden = true;
+    suggestBox.replaceChildren();
+    suggestions = [];
+    chosen = -1;
+  }
+  function paintSuggest() {
+    suggestBox.replaceChildren(...suggestions.map((s, i) => {
+      const row = document.createElement('div');
+      row.className = 'sg-item' + (i === chosen ? ' on' : '');
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', String(i === chosen));
+      const icon = document.createElement('span');
+      icon.className = 'sg-icon';
+      icon.textContent = SUGGEST_ICON[s.kind] || '';
+      const label = document.createElement('span');
+      label.className = 'sg-label';
+      label.textContent = s.label;
+      const detail = document.createElement('small');
+      detail.textContent = s.detail || '';
+      row.append(icon, label, detail);
+      // mousedown, so the address bar keeps focus until the pick is done
+      row.addEventListener('mousedown', (e) => { e.preventDefault(); runSuggestion(s); });
+      return row;
+    }));
+    suggestBox.style.left = `${url.offsetLeft}px`;
+    suggestBox.style.width = `${url.offsetWidth}px`;
+    suggestBox.hidden = !suggestions.length;
+  }
+  function suggestSources() {
+    const a = tabs.active();
+    return {
+      tabs: tabs.list().map((t) => ({ id: t.id, title: t.title, url: t.url })),
+      bookmarks: bookmarks.list(),
+      groups: savedGroups.list(),
+      activeId: a && a.id,
+    };
+  }
+  function runSuggestion(item) {
+    closeSuggest();
+    if (!item) return;
+    if (item.kind === 'tab') { tabs.activate(item.tabId); focusPage(); return; }
+    if (item.kind === 'group') { savedGroups.openSaved(item.groupId); return; }
+    navigateAndFocus(item.url);
+  }
+  // ↑ ↓ choose, Enter goes (to the chosen line, else to what's typed), Esc closes the
+  // list first; the address bar's own Esc (restore the address) comes after.
+  function suggestKey(e) {
+    if (e.key === 'Enter') {
+      const item = PWSuggest.pickOnEnter(suggestions, chosen, url.value);
+      if (!item) return false;
+      e.preventDefault();
+      runSuggestion(item);
+      return true;
+    }
+    if (suggestBox.hidden) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = suggestions.length;
+      chosen = e.key === 'ArrowDown' ? (chosen + 1) % n : (chosen - 1 + n) % n;
+      paintSuggest();
+      return true;
+    }
+    if (e.key === 'Escape') { e.preventDefault(); closeSuggest(); return true; }
+    return false;
+  }
+  url.addEventListener('input', () => {
+    suggestions = PWSuggest.suggest(url.value, suggestSources());
+    chosen = -1;
+    paintSuggest();
+  });
+  url.addEventListener('blur', closeSuggest);
 
   // Ctrl+Shift+N: from the Notes screen it goes to the browser with the note beside it.
   function toggleSideNotes() {

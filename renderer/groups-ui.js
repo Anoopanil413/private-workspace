@@ -201,7 +201,10 @@
     document.addEventListener('click', closePop);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
 
-    return { saveGroup, stopSaving, openSaved, saveOpenTabs, ready };
+    // For the address bar's suggestions.
+    const list = () => data.groups.map((g) => ({ id: g.id, name: g.name, tabs: g.tabs }));
+
+    return { saveGroup, stopSaving, openSaved, saveOpenTabs, ready, list };
   }
 
   return { createSavedGroups };
