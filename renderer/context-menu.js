@@ -49,6 +49,12 @@
         { label: 'Copy link address', action: 'copy-link', url: p.linkURL },
       ]);
     }
+    if (p.mediaType === 'video') {
+      groups.push([
+        { label: ctx.inPip ? 'Leave picture in picture' : 'Picture in picture', action: 'pip' },
+        ...(isWeb(p.srcURL) ? [{ label: 'Copy video address', action: 'copy-link', url: p.srcURL }] : []),
+      ]);
+    }
     if (p.mediaType === 'image' && p.srcURL) {
       const web = isWeb(p.srcURL);
       groups.push([

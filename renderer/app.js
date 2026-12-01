@@ -421,6 +421,31 @@
         return;
       }
       case 'save-image': safely(() => w.downloadURL(item.url)); return;
+      case 'pip': {
+        // Run in the page as a user action (PiP needs one). The video under the click, or
+        // else the biggest one (players often cover the <video> with their controls).
+        const r = w.getBoundingClientRect();
+        let zoom = 1;
+        try { zoom = w.getZoomFactor() || 1; } catch {}
+        const x = Math.round((params.x - r.left) / zoom);
+        const y = Math.round((params.y - r.top) / zoom);
+        let result = 'none';
+        try {
+          result = await w.executeJavaScript(`(() => {
+            if (document.pictureInPictureElement) return document.exitPictureInPicture().then(() => 'left', () => 'err');
+            const hit = document.elementFromPoint(${x}, ${y});
+            const area = (v) => v.clientWidth * v.clientHeight;
+            const v = (hit && hit.closest && hit.closest('video')) || [...document.querySelectorAll('video')].sort((a, b) => area(b) - area(a))[0];
+            if (!v) return 'none';
+            if (v.disablePictureInPicture || !document.pictureInPictureEnabled) return 'off';
+            return v.requestPictureInPicture().then(() => 'ok', () => 'err');
+          })()`, true);
+        } catch { result = 'err'; }
+        if (result === 'none') showNotice('No video found here to play in picture-in-picture.');
+        else if (result === 'off') showNotice('This site turned picture-in-picture off for its video.');
+        else if (result === 'err') showNotice('Could not start picture-in-picture for this video.');
+        return;
+      }
       case 'back': safely(() => w.goBack()); return;
       case 'forward': safely(() => w.goForward()); return;
       case 'reload': safely(() => w.reload()); return;
@@ -442,7 +467,7 @@
     if (!browserShown()) document.querySelector('.tab[data-panel="browser"]').click();
   }
   // <webview> events don't bubble: listen while they travel down (capture).
-  byId('webviews').addEventListener('context-menu', (e) => {
+  byId('webviews').addEventListener('context-menu', async (e) => {
     const tab = tabs.list().find((t) => t.webview === e.target);
     const params = e.params;
     if (!tab || !params) return;
@@ -450,7 +475,11 @@
     let canGoBack = false;
     let canGoForward = false;
     try { canGoBack = tab.webview.canGoBack(); canGoForward = tab.webview.canGoForward(); } catch {}
-    const items = PWContextMenu.pageMenu(params, { sideNote: noteBeside(), recent: notesUI.recent(6), canGoBack, canGoForward });
+    let inPip = false;
+    if (params.mediaType === 'video') {
+      try { inPip = !!(await tab.webview.executeJavaScript('!!document.pictureInPictureElement')); } catch {}
+    }
+    const items = PWContextMenu.pageMenu(params, { sideNote: noteBeside(), recent: notesUI.recent(6), canGoBack, canGoForward, inPip });
     if (!items.length) return;
     // x, y are already in the window's coordinates (measured), not the page's.
     ctxMenu.show(items, params.x, params.y, (item) => {

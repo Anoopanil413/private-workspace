@@ -41,7 +41,15 @@ const { faviconOk, FAVICON_MAX } = require('./renderer/tab-media');
 // Global shortcut that hides (and restores) every window of the app, even when
 // another app has focus.
 const PANIC_ACCELERATOR = 'CommandOrControl+Shift+H';
-const panic = createPanic(() => BrowserWindow.getAllWindows());
+// A video's picture-in-picture window isn't one of the app's windows: close it too.
+const panic = createPanic(() => BrowserWindow.getAllWindows(), {
+  onHide: () => {
+    for (const c of webContents.getAllWebContents()) {
+      if (c.isDestroyed() || c.getType() !== 'webview') continue;
+      c.executeJavaScript('document.pictureInPictureElement ? document.exitPictureInPicture().then(() => 1, () => 0) : 0').catch(() => {});
+    }
+  },
+});
 
 const PARTITION = 'persist:private';
 const WEB_URL = /^https?:\/\//i;
@@ -790,4 +798,4 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-module.exports = { getMainWindow: () => mainWin, nativeGuard };
+module.exports = { getMainWindow: () => mainWin, nativeGuard, togglePanic: () => panic.toggle() };

@@ -164,6 +164,7 @@ it either):
 | A text box | Undo, Redo, Cut, Copy, Paste, Paste as plain text, Select all (greyed out when the box doesn't allow it, for example Copy in a password field). On a misspelled word, the spelling suggestions come first. |
 | A link | Open link in new tab (in the background), Copy link address |
 | An image | Open image in new tab, Copy image, Copy image address, Save image (to `Downloads\Private Workspace`) |
+| A video | Picture in picture (or Leave picture in picture), Copy video address |
 | Selected text | Copy, and Add to note (below) |
 | Anywhere else on a page | Back, Forward, Reload |
 
@@ -257,6 +258,7 @@ file picker, which is also hidden.
 | Links that open a new tab (`target=_blank`, Ctrl+click) | Open as a tab inside the workspace. `window.open()` with a size (sign-in pop-ups) still gets a protected pop-up window, so logins keep working | Unit-tested (`routeWindowOpen`) |
 | Ads and trackers | Requests to known ad/tracking servers are blocked (Ghostery's prebuilt EasyList + EasyPrivacy lists, downloaded on first launch and refreshed weekly). The 🛡 badge shows the count; switch it off per site | Unit-tested (`adblock`) |
 | Window titles in the taskbar and Alt+Tab | Every window, including pages' pop-ups, keeps the title "Private Workspace" | Unit-tested (`lockTitle`) |
+| Picture-in-picture video | The small floating video window is created by this process, so `native-guard.js` protects it like the other windows; the panic key closes it | Windows reports it protected (smoke test) |
 | Someone walks up / you need it gone now | Panic key **Ctrl+Shift+H** hides every window (also from the taskbar and Alt+Tab), from any app; press again to restore. Launching the app again also brings it back (only one copy ever runs, so two copies can't overwrite each other's notes) | Unit-tested (`createPanic`) |
 
 ## Limits

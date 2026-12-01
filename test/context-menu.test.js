@@ -169,3 +169,13 @@ test('createMenu: the first enabled item gets focus, and arrow keys skip greyed-
   press('ArrowUp');
   assert.equal(focused(), 'Paste');
 });
+
+test('pageMenu: a video offers picture-in-picture (or leaving it) and, for a web source, its address', () => {
+  const video = params({ mediaType: 'video', srcURL: 'https://v.test/clip.mp4' });
+  const items = pageMenu(video, ctx());
+  assert.deepEqual(labels(items), ['Picture in picture', 'Copy video address']);
+  assert.equal(byLabel(items, 'Picture in picture').action, 'pip');
+  assert.equal(byLabel(items, 'Copy video address').action, 'copy-link');
+  assert.deepEqual(labels(pageMenu(video, ctx({ inPip: true }))), ['Leave picture in picture', 'Copy video address']);
+  assert.deepEqual(labels(pageMenu(params({ mediaType: 'video', srcURL: 'blob:https://v.test/123' }), ctx())), ['Picture in picture']);
+});

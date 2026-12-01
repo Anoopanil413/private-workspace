@@ -82,3 +82,14 @@ test('reveal restores hidden windows and does nothing when not hidden', () => {
   assert.equal(win.visible, true);
   assert.equal(panic.isHidden(), false);
 });
+
+test('toggle runs onHide after hiding (picture-in-picture closes too), not when restoring', () => {
+  const { createPanic } = require('../lib/panic');
+  const win = { visible: true, isDestroyed: () => false, isVisible() { return this.visible; }, hide() { this.visible = false; }, show() { this.visible = true; }, focus() {}, setSkipTaskbar() {} };
+  let hides = 0;
+  const panic = createPanic(() => [win], { onHide: () => hides++ });
+  panic.toggle();
+  assert.equal(hides, 1);
+  panic.toggle();
+  assert.equal(hides, 1);
+});
