@@ -138,15 +138,28 @@
   // A page in fullscreen (video): only that page shows, filling the window (the main
   // process makes the window fullscreen). Undone when the page leaves fullscreen.
   const webviewsEl = document.getElementById('webviews');
-  webviewsEl.addEventListener('enter-html-full-screen', () => document.body.classList.add('page-fullscreen'), true);
-  webviewsEl.addEventListener('leave-html-full-screen', () => document.body.classList.remove('page-fullscreen'), true);
+  const fullscreen = PWFullscreen.createFullscreenGuard({
+    body: document.body,
+    exitPage: (tab) => {
+      try { tab.webview.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => {}); } catch {}
+      window.workspace.leaveFullscreen();
+    },
+  });
+  webviewsEl.addEventListener('enter-html-full-screen', (e) => {
+    const tab = tabs.list().find((t) => t.webview === e.target);
+    if (tab) fullscreen.enter(tab);
+  }, true);
+  webviewsEl.addEventListener('leave-html-full-screen', () => fullscreen.leave(), true);
+  tabs.onChange((t) => fullscreen.check(t, (x) => tabs.list().includes(x)));
 
   // Esc in the app (not while typing) stops the shown page while it loads.
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     if (e.target.closest && e.target.closest('input, textarea, [contenteditable="true"], dialog')) return;
     const t = tabs.active();
-    if (t && t.loading) { try { t.webview.stop(); } catch {} }
+    let loadingPage = false;
+    try { loadingPage = !!(t && t.webview.isLoadingMainFrame()); } catch {}
+    if (loadingPage) { try { t.webview.stop(); } catch {} }
   });
 
   // ---- keyboard shortcuts (renderer/shortcuts.js) ----
@@ -389,9 +402,9 @@
       case 'open-link': case 'open-image': tabs.open(item.url, { background: true }); return;
       case 'copy-link': case 'copy-image-url': window.workspace.copyText(item.url); return;
       case 'copy-image': {
-        // copyImageAt wants the page's own coordinates; the menu's are the window's.
-        const r = w.getBoundingClientRect();
-        safely(() => window.workspace.copyImage(w.getWebContentsId(), Math.round(params.x - r.left), Math.round(params.y - r.top), params.srcURL));
+        let ok = false;
+        try { ok = await window.workspace.copyImage(w.getWebContentsId(), 0, 0, params.srcURL); } catch {}
+        if (!ok) showNotice('Could not copy this image (the site refused it, or the format can\'t be copied). Try Save image.');
         return;
       }
       case 'save-image': safely(() => w.downloadURL(item.url)); return;
@@ -420,6 +433,7 @@
     const tab = tabs.list().find((t) => t.webview === e.target);
     const params = e.params;
     if (!tab || !params) return;
+    if (document.body.classList.contains('page-fullscreen')) return; // the page covers the app
     let canGoBack = false;
     let canGoForward = false;
     try { canGoBack = tab.webview.canGoBack(); canGoForward = tab.webview.canGoForward(); } catch {}

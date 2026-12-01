@@ -47,6 +47,8 @@
     const rest = order.filter((t) => t.id !== dragId);
     if (target.groupId) {
       const first = rest.findIndex((t) => t.group === target.groupId);
+      // The group's only tab dropped on its own chip: nothing to do.
+      if (first === -1 && order.some((t) => t.id === dragId && t.group === target.groupId)) return null;
       const index = target.collapsed || first === -1 ? insertIndex(rest, target.groupId) : first;
       return { index, group: target.groupId };
     }

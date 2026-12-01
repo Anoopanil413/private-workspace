@@ -130,3 +130,9 @@ test('groupDropIndex: a group moves as a block and never lands inside another gr
   assert.equal(groupDropIndex(two, 'G', { tabId: 'x', side: 'after' }), 2);
   assert.equal(groupDropIndex(two, 'G', { groupId: 'H', side: 'before' }), 0);
 });
+
+test('dropPlan: the only tab of a group dropped on its own chip stays where it is', () => {
+  const lone = [{ id: 'x', group: null }, { id: 'a', group: 'G' }, { id: 'b', group: null }, { id: 'c', group: null }];
+  assert.equal(dropPlan(lone, 'a', { groupId: 'G', collapsed: false }), null);
+  assert.equal(dropPlan(lone, 'a', { groupId: 'G', collapsed: true }), null);
+});

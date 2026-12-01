@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('workspace', {
   // Right-click menu picks: copy a link/image address, or an image from a page.
   copyText: (text) => ipcRenderer.invoke('page:copy-text', String(text)),
   copyImage: (webContentsId, x, y, src) => ipcRenderer.invoke('page:copy-image', { webContentsId, x, y, src: String(src || '') }),
+  leaveFullscreen: () => ipcRenderer.invoke('page:leave-fullscreen'),
   onPageScroll: (fn) => ipcRenderer.on('workspace-page-scroll', () => fn()),
   onWindowFocus: (fn) => ipcRenderer.on('workspace-focus', (_e, msg) => fn({ focused: Boolean(msg && msg.focused) })),
   onShortcut: (fn) => ipcRenderer.on('workspace-shortcut', (_e, msg) => fn({ action: String(msg && msg.action) })),

@@ -34,6 +34,7 @@ const { routeWindowOpen } = require('./lib/window-routing');
 const { createAdblock } = require('./lib/adblock');
 const { matchShortcut, shouldStopOnEsc, zoomActionFor } = require('./renderer/shortcuts');
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
+const { readCapped } = require('./lib/fetch-capped');
 
 // Global shortcut that hides (and restores) every window of the app, even when
 // another app has focus.
@@ -165,7 +166,8 @@ function forwardBrowserShortcuts(contents, type) {
     // The main window's own page is created before mainWin is set, so it can land
     // here too: its keys are handled by the host page, never by this handler.
     if (contents === mainWin?.webContents) return;
-    if (type === 'webview' && shouldStopOnEsc(input, contents.isLoading())) {
+    // Only a loading page stops, not a loaded one whose ad frames reload (Esc is theirs).
+    if (type === 'webview' && shouldStopOnEsc(input, contents.isLoadingMainFrame())) {
       event.preventDefault();
       contents.stop();
       return;
@@ -404,17 +406,24 @@ ipcMain.handle('page:copy-text', async (event, text) => {
   try { await clipboard.writeText(text.slice(0, MAX_COPY_TEXT)); return true; } catch { return false; }
 });
 // The image is fetched again through the page's own session (its cookies) and put on
-// the clipboard as PNG: copyImageAt leaves the clipboard empty in Electron 44. Formats
-// Windows can't decode (WebP, GIF, SVG …) fall back to copyImageAt.
+// the clipboard as PNG: copyImageAt leaves the clipboard empty in Electron 44. At most
+// 20 MB and 10 s, so a page can't make the app read an endless response.
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const IMAGE_TIMEOUT_MS = 10 * 1000;
 async function imageAsPng(page, src) {
   let bytes = null;
   if (/^data:image\/[\w.+-]+;base64,/i.test(src)) {
     bytes = Buffer.from(src.slice(src.indexOf(',') + 1), 'base64');
   } else if (WEB_URL.test(src)) {
-    const res = await page.session.fetch(src);
-    if (!res.ok) return null;
-    bytes = Buffer.from(await res.arrayBuffer());
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), IMAGE_TIMEOUT_MS);
+    try {
+      const res = await page.session.fetch(src, { signal: stop.signal });
+      if (!res.ok) return null;
+      bytes = await readCapped(res, MAX_IMAGE_BYTES);
+    } finally {
+      clearTimeout(timer);
+    }
   }
   if (!bytes || !bytes.length || bytes.length > MAX_IMAGE_BYTES) return null;
   const img = nativeImage.createFromBuffer(bytes);
@@ -426,12 +435,19 @@ ipcMain.handle('page:copy-image', async (event, { webContentsId, x, y, src } = {
   if (!page || page.isDestroyed() || page.getType() !== 'webview' || page.hostWebContents !== mainWin.webContents) return false;
   try {
     const png = typeof src === 'string' ? await imageAsPng(page, src) : null;
-    if (png) {
-      await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
-      return true;
-    }
-  } catch { /* fall back below */ }
-  if (Number.isFinite(x) && Number.isFinite(y)) page.copyImageAt(Math.round(x), Math.round(y));
+    if (!png) return false; // not an image Windows can read (WebP, SVG ...), refused, or too big
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+// The host ends a page's fullscreen when that tab is closed, crashed or switched away
+// from (renderer/fullscreen.js); the window leaves fullscreen with it.
+ipcMain.handle('page:leave-fullscreen', (event) => {
+  if (event.sender !== mainWin?.webContents) return false;
+  if (mainWin.isFullScreen()) mainWin.setFullScreen(false);
   return true;
 });
 
