@@ -88,7 +88,7 @@ The usual browser keys work, also while you're typing inside a web page:
 | Ctrl+R, F5 / Ctrl+Shift+R, Ctrl+F5 | Reload / reload without the cache |
 | Alt+← / Alt+→, mouse back/forward buttons | Back / forward |
 | Ctrl+F, then Enter / Shift+Enter, F3 / Shift+F3 | Find in page, next / previous match |
-| Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / reset |
+| Ctrl+= / Ctrl+- / Ctrl+0, Ctrl + mouse wheel | Zoom in / out / reset |
 | Ctrl+D | Add the page to quick open (its links open in a new tab, or in the tab you're on if that one is blank) |
 | Ctrl+Shift+N | Notes beside the page (open / close) |
 
@@ -141,6 +141,8 @@ do. In a very narrow window the panel hides until there's room.
 - **← →** are greyed out when there's nowhere to go back or forward to.
 - **A crashed page** shows "This page crashed" with **Reload**, and its tab gets 💥.
 - **With many tabs**, the tab you switch to is scrolled into view in the tab bar.
+- **Fullscreen video** (YouTube's ⛶ button, F in most players) fills the whole screen; Esc brings the workspace back.
+- **Ctrl+click** or middle-click on a link opens it in a new tab in the background.
 
 ## Right-click menus
 

@@ -73,5 +73,8 @@
     return !!isLoading;
   }
 
-  return { matchShortcut, shouldStopOnEsc, fromKeyboardEvent, nextZoom };
+  // Ctrl + mouse wheel over a page: Electron reports it (zoom-changed) but doesn't zoom.
+  const zoomActionFor = (direction) => ({ in: 'zoom-in', out: 'zoom-out' })[direction] || null;
+
+  return { matchShortcut, shouldStopOnEsc, zoomActionFor, fromKeyboardEvent, nextZoom };
 });

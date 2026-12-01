@@ -32,7 +32,7 @@ const { createUpdater } = require('./lib/updater');
 const notesExport = require('./lib/notes-export');
 const { routeWindowOpen } = require('./lib/window-routing');
 const { createAdblock } = require('./lib/adblock');
-const { matchShortcut, shouldStopOnEsc } = require('./renderer/shortcuts');
+const { matchShortcut, shouldStopOnEsc, zoomActionFor } = require('./renderer/shortcuts');
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
 
 // Global shortcut that hides (and restores) every window of the app, even when
@@ -116,7 +116,19 @@ app.on('web-contents-created', (_e, contents) => {
   if (type === 'webview' || (type === 'window' && contents !== mainWin?.webContents)) {
     guardPageWindows(contents);
     forwardBrowserShortcuts(contents, type);
-    if (type === 'webview') tellScrolls(contents);
+    if (type === 'webview') {
+      tellScrolls(contents);
+      // Ctrl + mouse wheel zooms, through the same action as Ctrl+= / Ctrl+-. Electron
+      // reports one wheel notch twice, so a repeat within 60 ms is the same notch.
+      let lastZoom = 0;
+      contents.on('zoom-changed', (_event, direction) => {
+        const now = Date.now();
+        if (now - lastZoom < 60) return;
+        lastZoom = now;
+        const action = zoomActionFor(direction);
+        if (action && mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('workspace-shortcut', { action });
+      });
+    }
     // Dark mode for websites: each new page gets its site's setting.
     contents.on('did-start-navigation', (details, url, isInPlace, isMainFrame) => {
       if ((details?.isMainFrame ?? isMainFrame) && !(details?.isSameDocument ?? isInPlace)) applyDark(contents, details?.url ?? url);

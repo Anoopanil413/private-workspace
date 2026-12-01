@@ -135,6 +135,12 @@
     crashBox.hidden = !(t && t.crashed);
   }
   document.getElementById('crash-reload').addEventListener('click', onActive(w => w.reload()));
+  // A page in fullscreen (video): only that page shows, filling the window (the main
+  // process makes the window fullscreen). Undone when the page leaves fullscreen.
+  const webviewsEl = document.getElementById('webviews');
+  webviewsEl.addEventListener('enter-html-full-screen', () => document.body.classList.add('page-fullscreen'), true);
+  webviewsEl.addEventListener('leave-html-full-screen', () => document.body.classList.remove('page-fullscreen'), true);
+
   // Esc in the app (not while typing) stops the shown page while it loads.
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;

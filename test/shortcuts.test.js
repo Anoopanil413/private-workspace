@@ -91,3 +91,10 @@ test('shouldStopOnEsc: plain Esc stops a page only while it loads', () => {
   assert.equal(shouldStopOnEsc({ ...key('Escape'), type: 'keyUp' }, true), false);
   assert.equal(shouldStopOnEsc(key('x'), true), false);
 });
+
+test('zoomActionFor: Ctrl+wheel (Electron zoom-changed) maps to the zoom keys', () => {
+  const { zoomActionFor } = require('../renderer/shortcuts');
+  assert.equal(zoomActionFor('in'), 'zoom-in');
+  assert.equal(zoomActionFor('out'), 'zoom-out');
+  assert.equal(zoomActionFor('sideways'), null);
+});
