@@ -22,6 +22,12 @@ test('routeWindowOpen denies links that would open another app', () => {
   assert.equal(routeWindowOpen({ url: 'file:///C:/Windows/win.ini', disposition: 'foreground-tab' }), 'deny');
 });
 
+test('blob: files a page made (e.g. PDFs) open in a protected popup, not denied', () => {
+  assert.equal(routeWindowOpen({ url: 'blob:https://app.example.com/1f2e-3d4c', disposition: 'foreground-tab' }), 'popup');
+  assert.equal(routeWindowOpen({ url: 'blob:http://127.0.0.1:8080/abc', disposition: 'new-window' }), 'popup');
+  assert.equal(routeWindowOpen({ url: 'blob:null/abc', disposition: 'foreground-tab' }), 'deny');
+});
+
 test('a form posting to a new window stays a popup so the POST body is kept', () => {
   assert.equal(routeWindowOpen({ url: 'https://bank.test/sso', disposition: 'foreground-tab', postBody: { data: [] } }), 'popup');
 });
