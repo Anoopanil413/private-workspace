@@ -864,7 +864,7 @@ a91ff0c3d7e25b68…
 </article>
 
 <!-- ===================== NEW IDEAS (2026-12-01) ===================== -->
-<article class="card" data-cat="browser" data-new data-id="login-prompt" data-name="Sign-in box for protected sites">
+<article class="card" data-cat="browser" data-id="login-prompt" data-name="Sign-in box for protected sites">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span></div>
   <h3>Sign-in box for protected sites</h3>
   <p>Routers, printers and some office sites ask for a username and password before the page opens. Today you only see their error. Show the app's own sign-in box (inside the protected window), nothing saved.</p>
@@ -882,7 +882,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="browser" data-new data-rec data-id="tab-icons" data-name="Tab icons + sound (mute)">
+<article class="card" data-cat="browser" data-rec data-id="tab-icons" data-name="Tab icons + sound (mute)">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
   <h3>Site icons on tabs, and which tab is playing sound</h3>
   <p>Each tab shows its site's icon, so you find tabs at a glance. A tab playing audio shows 🔊; click it to mute that tab (🔇).</p>
@@ -900,7 +900,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="browser" data-new data-rec data-id="url-suggest" data-name="Address bar suggestions">
+<article class="card" data-cat="browser" data-rec data-id="url-suggest" data-name="Address bar suggestions">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">M</span><span class="rec">★ Recommended</span></div>
   <h3>Address bar suggestions</h3>
   <p>As you type, the address bar suggests your open tabs, quick-open links and saved groups (and visited pages, if Private history is built). ↑ ↓ to pick, Enter to go, or switch to the tab that's already open.</p>
@@ -917,7 +917,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="browser" data-new data-id="site-zoom" data-name="Remember zoom per site">
+<article class="card" data-cat="browser" data-id="site-zoom" data-name="Remember zoom per site">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span></div>
   <h3>Remember zoom per site</h3>
   <p>Zoom a site to 125 % once and it stays 125 % every time you open it, in any tab, as in Chrome. Stored encrypted with your other settings.</p>
@@ -928,7 +928,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="browser" data-new data-id="pip" data-name="Picture-in-picture video">
+<article class="card" data-cat="browser" data-id="pip" data-name="Picture-in-picture video">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">M</span></div>
   <h3>Picture-in-picture video</h3>
   <p>Pop a video out into a small window that stays on top while you work in other tabs or notes. The small window is protected from screen capture too.</p>
@@ -937,6 +937,90 @@ a91ff0c3d7e25b68…
       <div class="w-page" style="min-height:110px"><div class="ln m"></div><div class="ln s"></div><div class="ln m"></div></div>
       <div style="position:absolute;right:8px;bottom:8px;width:120px;height:68px;background:#111;border:1px solid var(--line);border-radius:6px;display:grid;place-items:center;color:#fff">▶ 2:31</div>
     </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<!-- ===================== NEW IDEAS (2026-12-02) ===================== -->
+<article class="card" data-cat="browser" data-new data-rec data-id="tab-actions" data-name="More tab actions">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
+  <h3>More tab actions</h3>
+  <p>The tab right-click menu gets what other browsers have: <b>Duplicate</b>, <b>Reload</b>, <b>Mute site</b>, <b>Close other tabs</b>, <b>Close tabs to the right</b>, plus the group items it has today.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-tabs"><span class="w-tab active">✉ Inbox</span><span class="w-tab">📄 Docs</span><span class="w-tab">🔍 Search</span></div>
+      <div class="w-page" style="min-height:215px;position:relative">
+        <div class="ctx" style="left:20px;right:auto;top:6px">
+          <div>Reload</div><div class="hov">Duplicate</div><div>Mute site</div><hr>
+          <div>Add to new group</div><hr>
+          <div>Close tab</div><div>Close other tabs</div><div>Close tabs to the right</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="browser" data-new data-id="recently-closed" data-name="Recently closed list">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span></div>
+  <h3>Recently closed tabs and groups</h3>
+  <p>Ctrl+Shift+T reopens one tab at a time. Add a list of what you closed this session (tabs and whole groups) to reopen any of them, even a closed group in one click. Kept in memory only, gone when the app closes.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-page" style="background:var(--bg);color:var(--text);padding:8px">
+        <div class="row"><b>↺ Recently closed</b></div>
+        <div class="row"><span style="color:#f472b6">●</span>&nbsp;Bills (3 tabs)<span class="sp"></span><small>2 min ago</small></div>
+        <div class="row"><span>📄 Visa photo rules</span><span class="sp"></span><small>5 min ago</small></div>
+        <div class="row"><span>✉ Inbox</span><span class="sp"></span><small>12 min ago</small></div>
+      </div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="privacy" data-new data-rec data-id="site-permissions" data-name="Camera & mic per site">
+  <div class="meta"><span class="tag privacy">Privacy</span><span class="effort">M</span><span class="rec">★ Recommended</span></div>
+  <h3>Camera and microphone, per site, when you allow it</h3>
+  <p>Today every site is refused, so video calls (Meet, Teams, Zoom on the web) can't work here. Ask inside the app the first time a site wants them (Allow once / Always for this site / Block), show 🎥 🎙 on the tab while they're in use, and list the sites you allowed so you can take it back.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-tabs"><span class="w-tab active">🎥 🎙 Meet – Standup</span><span class="w-tab">✉ Inbox</span></div>
+      <div class="w-page" style="background:var(--bg);color:var(--text);padding:10px">
+        <b>meet.example.com wants to use your camera and microphone</b>
+        <div class="row"><span class="sp"></span><span class="btn">Block</span><span class="btn">Allow once</span><span class="btn" style="background:var(--accent-dim)">Always for this site</span></div>
+      </div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="notes" data-new data-id="note-images" data-name="Images in notes">
+  <div class="meta"><span class="tag notes">Notes</span><span class="effort">M</span></div>
+  <h3>Images in notes</h3>
+  <p>Paste or drop a screenshot or picture into a note. Images are stored encrypted with the note (never as loose files), and also go into encrypted exports. Right-click an image on a page → <b>Add image to note</b>.</p>
+  <div class="visual">
+    <div class="win">
+      <div style="padding:10px;font-size:12px;line-height:1.6">
+        <b>Flat viewing – notes</b><br>Kitchen is small, but light is good:<br>
+        <div style="width:150px;height:70px;margin:6px 0;border-radius:6px;background:linear-gradient(135deg,#94a3b8,#475569);display:grid;place-items:center;color:#fff">🖼 photo.png</div>
+        ☐ ask about deposit
+      </div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="browser" data-new data-id="reading-view" data-name="Reading view">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">M</span></div>
+  <h3>Reading view</h3>
+  <p>One click (📖 in the address bar) turns a cluttered article into clean text: no ads, pop-ups or sidebars, your choice of size and dark or light. Works with Send to note, and nothing leaves the app.</p>
+  <div class="visual ba">
+    <figure><figcaption>Now</figcaption>
+      <div class="win"><div class="w-page" style="position:relative"><div class="ln m"></div><div style="background:#fde68a;height:18px;margin:4px 0"></div><div class="ln s"></div><div style="position:absolute;right:6px;top:6px;width:40px;height:50px;background:#fca5a5"></div></div></div>
+    </figure>
+    <figure class="after"><figcaption>Reading view</figcaption>
+      <div class="win"><div style="padding:10px;font:13px Georgia,serif;line-height:1.6;background:#1f1f27;color:#e5e7eb"><b>The headline</b><br>Just the article text, at a comfortable size.</div></div>
+    </figure>
   </div>
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
