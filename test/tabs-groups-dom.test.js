@@ -63,3 +63,48 @@ test('adding the shown tab to a collapsed group opens the group, so the shown ta
   assert.equal(x.el.hidden, false);
   assert.deepEqual(tabs.visible().map((t) => t.id), [a.id, b.id, x.id]);
 });
+
+test('a loading tab shows it, and a crashed tab is marked until it loads again', () => {
+  const { window, tabs } = setup();
+  const a = tabs.open('https://a.test/');
+  const seen = [];
+  tabs.onChange((t) => seen.push(t && `${t.loading}/${t.crashed}`));
+  a.webview.dispatchEvent(new window.Event('did-start-loading'));
+  assert.equal(a.el.classList.contains('loading'), true);
+  assert.equal(a.loading, true);
+  a.webview.dispatchEvent(new window.Event('did-stop-loading'));
+  assert.equal(a.el.classList.contains('loading'), false);
+  a.webview.dispatchEvent(new window.Event('render-process-gone'));
+  assert.equal(a.crashed, true);
+  assert.equal(a.el.classList.contains('crashed'), true);
+  a.webview.dispatchEvent(new window.Event('did-start-loading'));
+  assert.equal(a.crashed, false);
+  assert.deepEqual(seen, ['true/false', 'false/false', 'false/true', 'true/false']);
+});
+
+test('the shown tab is scrolled into view in the tab bar', () => {
+  const { window, tabs } = setup();
+  const scrolled = [];
+  window.HTMLElement.prototype.scrollIntoView = function () { scrolled.push(this); };
+  const list = Array.from({ length: 30 }, (_, i) => tabs.open(`https://t${i}.test/`));
+  scrolled.length = 0;
+  tabs.activate(list[29].id);
+  assert.ok(scrolled.includes(list[29].el));
+});
+
+test('reloading a page keeps its tab title; going to another page clears it until the new one arrives', () => {
+  const { window, tabs } = setup();
+  const a = tabs.open('https://a.test/x');
+  const nav = (url) => { const e = new window.Event('did-navigate'); e.url = url; a.webview.dispatchEvent(e); };
+  const title = (t) => { const e = new window.Event('page-title-updated'); e.title = t; a.webview.dispatchEvent(e); };
+  nav('https://a.test/x');
+  title('Inbox');
+  nav('https://a.test/x'); // reload: Chromium doesn't send the same title again
+  assert.equal(a.labelEl.textContent, 'Inbox');
+  nav('https://a.test/y');
+  assert.equal(a.labelEl.textContent, 'a.test');
+  title('Y page');
+  a.url = 'https://a.test/z'; // the address bar records where the tab is going first
+  nav('https://a.test/z');
+  assert.equal(a.labelEl.textContent, 'a.test', 'not the title of the page before');
+});

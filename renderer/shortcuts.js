@@ -65,5 +65,13 @@
     type: 'keyDown', key: e.key, control: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey,
   });
 
-  return { matchShortcut, fromKeyboardEvent, nextZoom };
+  // Esc stops a page that is still loading (as in Chrome); once loaded, the page gets
+  // its Esc (dialogs, video players).
+  function shouldStopOnEsc(input, isLoading) {
+    if (!input || (input.type && input.type !== 'keyDown')) return false;
+    if (input.key !== 'Escape' || input.control || input.shift || input.alt || input.meta) return false;
+    return !!isLoading;
+  }
+
+  return { matchShortcut, shouldStopOnEsc, fromKeyboardEvent, nextZoom };
 });

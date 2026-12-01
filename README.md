@@ -134,6 +134,14 @@ The app remembers whether it was open and its width. It's the same note as on th
 in it, the formatting keys below work, and browser keys the editor doesn't use (Ctrl+T, Ctrl+W, Ctrl+L …) still
 do. In a very narrow window the panel hides until there's room.
 
+## Loading, crashes and the tab bar
+
+- **While a page loads**, its tab shows a spinner and ⟳ turns into **✕** (Stop). **Esc** stops it too, from the page
+  or the app (once a page has loaded, Esc goes to the page as usual, for its dialogs and video players).
+- **← →** are greyed out when there's nowhere to go back or forward to.
+- **A crashed page** shows "This page crashed" with **Reload**, and its tab gets 💥.
+- **With many tabs**, the tab you switch to is scrolled into view in the tab bar.
+
 ## Right-click menus
 
 Right-click works like in other browsers, in a menu drawn inside the app's window (so screen capture doesn't see

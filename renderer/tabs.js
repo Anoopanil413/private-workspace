@@ -169,7 +169,7 @@
       closeBtn.textContent = '×';
       el.append(labelEl, closeBtn);
 
-      const tab = { id, webview, el, labelEl, title: lazy ? title : '', url, pending: lazy ? url : null, group: null };
+      const tab = { id, webview, el, labelEl, title: lazy ? title : '', url, pending: lazy ? url : null, group: null, loading: false, crashed: false, shownUrl: null };
       tabs.push(tab);
       host.append(webview);
       paint(tab);
@@ -182,8 +182,21 @@
 
       const changed = () => { paint(tab); if (id === activeId) emit(); listChanged(); if (tab.group) groupChanged(tab.group); };
       webview.addEventListener('page-title-updated', (e) => { tab.title = e.title; changed(); });
-      webview.addEventListener('did-navigate', (e) => { tab.url = e.url; tab.title = ''; changed(); });
+      // A reload keeps the title: Chromium doesn't send an unchanged title again.
+      // (Compared with the page last shown, not tab.url: the address bar sets that early.)
+      webview.addEventListener('did-navigate', (e) => { if (e.url !== tab.shownUrl) tab.title = ''; tab.shownUrl = e.url; tab.url = e.url; changed(); });
       webview.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame) { tab.url = e.url; changed(); } });
+      // Loading (spinner on the tab, Stop) and crashes (a message over the page).
+      const state = (loading, crashed) => {
+        tab.loading = loading;
+        tab.crashed = crashed;
+        el.classList.toggle('loading', loading);
+        el.classList.toggle('crashed', crashed);
+        if (id === activeId) emit();
+      };
+      webview.addEventListener('did-start-loading', () => state(true, false));
+      webview.addEventListener('did-stop-loading', () => state(false, tab.crashed));
+      webview.addEventListener('render-process-gone', () => state(false, true));
 
       // A lazy (restored) tab never activates by itself: that would load it.
       if (!background || (!activeId && !lazy)) activate(id);
@@ -205,6 +218,8 @@
         t.el.setAttribute('aria-selected', String(on));
         t.webview.classList.toggle('active', on);
       }
+      // With many tabs, keep the shown one in view in the tab bar.
+      if (typeof tab.el.scrollIntoView === 'function') tab.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       emit();
       listChanged();
     }

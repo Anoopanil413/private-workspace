@@ -65,6 +65,15 @@
   .btab-x { border: 0; background: transparent; color: var(--muted); padding: 0 5px; border-radius: 4px; line-height: 1.4; }
   .btab-x:hover { background: var(--line); color: var(--text); border: 0; }
   .btab[hidden] { display: none; }
+  .btab.loading::before { content: ''; width: 10px; height: 10px; flex: none; border-radius: 50%;
+                          border: 2px solid var(--line); border-top-color: var(--accent); animation: btab-spin .8s linear infinite; }
+  @keyframes btab-spin { to { transform: rotate(360deg); } }
+  .btab.crashed .btab-title::before { content: '💥 '; }
+  .crash { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center;
+           gap: 10px; background: var(--bg); color: var(--text); text-align: center; padding: 20px; }
+  .crash[hidden] { display: none; }
+  .crash span { color: var(--muted); }
+  .nav button:disabled { opacity: .35; cursor: default; }
   .btab.in-group { box-shadow: inset 0 2px 0 var(--g); }
   .bgroup { display: inline-flex; align-items: center; gap: 6px; align-self: center; flex: none; margin: 0 2px 2px; padding: 3px 10px;
             border-radius: 999px; background: color-mix(in srgb, var(--g) 20%, transparent); color: var(--g);
@@ -290,6 +299,11 @@
     </div>
     <div class="browser-area" id="browser-area">
     <div class="webviews" id="webviews">
+      <div class="crash" id="crash" role="alert" hidden>
+        <b>This page crashed.</b>
+        <span>Its tab stopped working. Reloading usually brings it back.</span>
+        <button id="crash-reload" class="primary">Reload</button>
+      </div>
       <div class="findbar" id="findbar" role="search" hidden>
         <input id="find-input" placeholder="Find in page" spellcheck="false" aria-label="Find in page">
         <span id="find-count"></span>

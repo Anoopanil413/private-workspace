@@ -82,3 +82,12 @@ test('Ctrl+Shift+N toggles the notes side panel; Ctrl+N alone does nothing', () 
   assert.equal(matchShortcut(ctrl('N', { shift: true })), 'toggle-notes');
   assert.equal(matchShortcut(ctrl('n')), null);
 });
+
+test('shouldStopOnEsc: plain Esc stops a page only while it loads', () => {
+  const { shouldStopOnEsc } = require('../renderer/shortcuts');
+  assert.equal(shouldStopOnEsc(key('Escape'), true), true);
+  assert.equal(shouldStopOnEsc(key('Escape'), false), false, 'a loaded page keeps its Esc');
+  assert.equal(shouldStopOnEsc(key('Escape', { shift: true }), true), false);
+  assert.equal(shouldStopOnEsc({ ...key('Escape'), type: 'keyUp' }, true), false);
+  assert.equal(shouldStopOnEsc(key('x'), true), false);
+});

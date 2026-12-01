@@ -57,7 +57,8 @@
     if (!u) return;
     const tab = tabs.active();
     if (tab) {
-      tab.webview.src = u;
+      // loadURL rather than src: a stopped or replaced load then isn't logged as an error.
+      try { tab.webview.loadURL(u).catch(() => {}); } catch { tab.webview.src = u; }
       // Record where the tab is going straight away, so closing the app before the
       // page starts loading still saves it in the session.
       tab.url = u;
@@ -82,7 +83,9 @@
   url.addEventListener('focus', () => url.select());
   document.getElementById('back').addEventListener('click', onActive(w => w.canGoBack() && w.goBack()));
   document.getElementById('fwd').addEventListener('click', onActive(w => w.canGoForward() && w.goForward()));
-  document.getElementById('reload').addEventListener('click', onActive(w => w.reload()));
+  // ⟳ turns into ✕ (Stop) while the shown page loads.
+  const reloadBtn = document.getElementById('reload');
+  reloadBtn.addEventListener('click', onActive(w => { if (tabs.active().loading) w.stop(); else w.reload(); }));
   const bookmarks = PWBookmarks.createBookmarksBar({
     bar: document.getElementById('bookmarks'),
     star: document.getElementById('star'),
@@ -113,6 +116,31 @@
     darkButton.refresh();
     if (t !== findTab) closeFind();
     paintZoom();
+    paintPageState(t);
+  });
+
+  // ---- ← → state, loading (⟳ / ✕), crashed page ----
+  const backBtn = document.getElementById('back');
+  const fwdBtn = document.getElementById('fwd');
+  const crashBox = document.getElementById('crash');
+  function paintPageState(t) {
+    let back = false;
+    let fwd = false;
+    try { if (t) { back = t.webview.canGoBack(); fwd = t.webview.canGoForward(); } } catch { /* not attached yet */ }
+    backBtn.disabled = !back;
+    fwdBtn.disabled = !fwd;
+    const loading = !!(t && t.loading);
+    reloadBtn.textContent = loading ? '✕' : '⟳';
+    reloadBtn.title = loading ? 'Stop (Esc)' : 'Reload (Ctrl+R)';
+    crashBox.hidden = !(t && t.crashed);
+  }
+  document.getElementById('crash-reload').addEventListener('click', onActive(w => w.reload()));
+  // Esc in the app (not while typing) stops the shown page while it loads.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (e.target.closest && e.target.closest('input, textarea, [contenteditable="true"], dialog')) return;
+    const t = tabs.active();
+    if (t && t.loading) { try { t.webview.stop(); } catch {} }
   });
 
   // ---- keyboard shortcuts (renderer/shortcuts.js) ----

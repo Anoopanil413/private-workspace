@@ -32,7 +32,7 @@ const { createUpdater } = require('./lib/updater');
 const notesExport = require('./lib/notes-export');
 const { routeWindowOpen } = require('./lib/window-routing');
 const { createAdblock } = require('./lib/adblock');
-const { matchShortcut } = require('./renderer/shortcuts');
+const { matchShortcut, shouldStopOnEsc } = require('./renderer/shortcuts');
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
 
 // Global shortcut that hides (and restores) every window of the app, even when
@@ -153,6 +153,11 @@ function forwardBrowserShortcuts(contents, type) {
     // The main window's own page is created before mainWin is set, so it can land
     // here too: its keys are handled by the host page, never by this handler.
     if (contents === mainWin?.webContents) return;
+    if (type === 'webview' && shouldStopOnEsc(input, contents.isLoading())) {
+      event.preventDefault();
+      contents.stop();
+      return;
+    }
     const action = matchShortcut(input);
     if (!action) return;
     if (type === 'webview') {
