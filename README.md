@@ -100,7 +100,8 @@ editor keeps its own keys.
 
 ## Tab groups
 
-Right-click a tab:
+Right-click a tab for **Reload**, **Duplicate** (a copy right after it, in its group), **Mute tab / Unmute tab**,
+**Close tab**, **Close other tabs** and **Close tabs to the right**, plus the group items:
 
 - **Add to new group**: you can type the group's name straight away (Enter keeps it, Esc keeps the default
   `Group N`).

@@ -170,3 +170,25 @@ test('a tab playing sound shows 🔊; clicking it mutes the tab (🔇) without s
   assert.deepEqual(muted, [true, false]);
   assert.equal(sound().hidden, true);
 });
+
+test('duplicate opens the same page right after the tab, in its group, and shows it', () => {
+  const { tabs, names } = setup();
+  const [a, b, c] = ['a', 'b', 'c'].map((x) => tabs.open(`https://${x}.test/`));
+  const g = tabs.createGroup([a.id, b.id], { name: 'G' });
+  const d = tabs.duplicate(a.id);
+  assert.equal(d.url, 'https://a.test/');
+  assert.equal(d.group, g.id);
+  assert.equal(tabs.active().id, d.id);
+  assert.deepEqual(names(), ['[G]', 'a.test', 'a.test', 'b.test', 'c.test', '+']);
+});
+
+test('closeOthers leaves only that tab; closeRight closes the tabs after it; reopen goes newest first', () => {
+  const { tabs, names } = setup();
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((x) => tabs.open(`https://${x}.test/`));
+  tabs.closeRight(b.id);
+  assert.deepEqual(names(), ['a.test', 'b.test', '+']);
+  assert.equal(tabs.reopen().url, 'https://d.test/');
+  tabs.closeOthers(b.id);
+  assert.deepEqual(names(), ['b.test', '+']);
+  assert.equal(tabs.active().id, b.id);
+});

@@ -263,6 +263,29 @@
       listChanged();
     }
 
+    // ---- tab menu actions ----
+    // The same page in a new tab right after this one, in its group, shown.
+    function duplicate(tabId) {
+      const t = find(tabId);
+      if (!t) return null;
+      const copy = open(t.url || NEW_TAB_URL);
+      moveTab(copy.id, tabs.filter((x) => x !== copy).indexOf(t) + 1, t.group);
+      activate(copy.id);
+      return copy;
+    }
+    function closeOthers(tabId) {
+      if (!find(tabId)) return;
+      activate(tabId);
+      for (const t of tabs.filter((x) => x.id !== tabId)) close(t.id);
+    }
+    function closeRight(tabId) {
+      const t = find(tabId);
+      if (!t) return;
+      const right = tabs.slice(tabs.indexOf(t) + 1);
+      if (right.includes(active())) activate(tabId);
+      for (const x of right) close(x.id);
+    }
+
     // Moves `list` (keeping its order) to position `at` of the order without them.
     function moveTabs(list, at) {
       const rest = tabs.filter((t) => !list.includes(t));
@@ -564,6 +587,9 @@
       setFavicon,
       setAudible,
       toggleMute,
+      duplicate,
+      closeOthers,
+      closeRight,
       createGroup,
       addToGroup,
       ungroupTab,

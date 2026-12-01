@@ -494,17 +494,35 @@
   const capital = (s) => s[0].toUpperCase() + s.slice(1);
   function showTabMenu(tab, x, y) {
     const others = tabs.groups().filter((g) => g.id !== tab.group);
-    const items = [{ label: 'Add to new group', action: 'new-group' }];
+    const list = tabs.list();
+    const off = (on) => (on ? {} : { disabled: true });
+    const items = [
+      { label: 'Reload', action: 'reload' },
+      { label: 'Duplicate', action: 'duplicate' },
+      { label: tab.muted ? 'Unmute tab' : 'Mute tab', action: 'mute' },
+      { separator: true },
+      { label: 'Add to new group', action: 'new-group' },
+    ];
     if (others.length) {
       items.push({ label: 'Add to group', items: others.map((g) => ({ label: g.name, action: 'to-group', groupId: g.id, color: G.colorHex(g.color) })) });
     }
     if (tab.group) items.push({ label: 'Remove from group', action: 'ungroup-tab' });
-    items.push({ separator: true }, { label: 'Close tab', action: 'close-tab' });
+    items.push(
+      { separator: true },
+      { label: 'Close tab', action: 'close-tab' },
+      { label: 'Close other tabs', action: 'close-others', ...off(list.length > 1) },
+      { label: 'Close tabs to the right', action: 'close-right', ...off(list.indexOf(tab) < list.length - 1) },
+    );
     ctxMenu.show(items, x, y, (item) => {
+      if (item.action === 'reload') { try { if (tab.pending) tabs.activate(tab.id); else tab.webview.reload(); } catch {} }
+      if (item.action === 'duplicate') tabs.duplicate(tab.id);
+      if (item.action === 'mute') tabs.toggleMute(tab.id);
       if (item.action === 'new-group') { const g = tabs.createGroup([tab.id]); if (g) tabs.startRename(g.id); }
       if (item.action === 'to-group') tabs.addToGroup(tab.id, item.groupId);
       if (item.action === 'ungroup-tab') tabs.ungroupTab(tab.id);
       if (item.action === 'close-tab') tabs.close(tab.id);
+      if (item.action === 'close-others') tabs.closeOthers(tab.id);
+      if (item.action === 'close-right') tabs.closeRight(tab.id);
     });
   }
   // Saved groups: the 🗂 menu and linked groups (renderer/groups-ui.js).
