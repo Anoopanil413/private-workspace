@@ -179,9 +179,13 @@
       const soundBtn = document.createElement('button');
       soundBtn.className = 'btab-sound';
       soundBtn.hidden = true;
-      el.append(labelEl, soundBtn, closeBtn);
+      // 🎥 🎙 while the page uses the camera / microphone.
+      const mediaEl = document.createElement('span');
+      mediaEl.className = 'btab-media';
+      mediaEl.hidden = true;
+      el.append(mediaEl, labelEl, soundBtn, closeBtn);
 
-      const tab = { id, webview, el, labelEl, soundBtn, audible: false, muted: false, title: lazy ? title : '', url, pending: lazy ? url : null, group: null, loading: false, crashed: false, shownUrl: null };
+      const tab = { id, webview, el, labelEl, soundBtn, mediaEl, media: { video: false, audio: false }, audible: false, muted: false, title: lazy ? title : '', url, pending: lazy ? url : null, group: null, loading: false, crashed: false, shownUrl: null };
       tabs.push(tab);
       host.append(webview);
       paint(tab);
@@ -325,6 +329,15 @@
       if (!tab) return;
       tab.audible = !!audible;
       paintSound(tab);
+    }
+    function setMedia(tabId, { video, audio }) {
+      const tab = find(tabId);
+      if (!tab) return;
+      tab.media = { video: !!video, audio: !!audio };
+      tab.mediaEl.textContent = `${video ? '🎥' : ''}${audio ? '🎙' : ''}`;
+      tab.mediaEl.hidden = !video && !audio;
+      tab.mediaEl.title = video && audio ? 'Using your camera and microphone' : video ? 'Using your camera' : 'Using your microphone';
+      if (tabId === activeId) emit();
     }
     // Muting belongs to the tab: it stays muted when the page changes (as in Chrome).
     function toggleMute(tabId) {
@@ -617,6 +630,7 @@
       groupTabs: (groupId) => tabsOf(groupId),
       setFavicon,
       setAudible,
+      setMedia,
       toggleMute,
       duplicate,
       closeOthers,

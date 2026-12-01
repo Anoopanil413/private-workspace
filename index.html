@@ -200,6 +200,19 @@
   .sg-row button { padding: 3px 10px; font-size: 12px; }
   .sg-save-all { margin-top: 6px; align-self: flex-start; font-size: 12px; padding: 4px 10px; }
   .sg-save-all:disabled { opacity: .5; cursor: default; }
+  /* camera and microphone per site */
+  .perm-bar { position: absolute; left: 0; right: 0; top: 0; z-index: 6; display: flex; gap: 8px; align-items: center;
+              padding: 10px 14px; background: var(--bar); border-bottom: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+  .perm-bar[hidden] { display: none; }
+  .perm-bar .spacer { flex: 1; }
+  .btab-media { font-size: 11px; flex: none; }
+  .btab-media[hidden] { display: none; }
+  .cam-pop { left: 250px; right: auto; min-width: 320px; }
+  .cam-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .cam-row span { flex: 1; }
+  .cam-row button { font-size: 12px; padding: 2px 8px; }
+  body.page-fullscreen .perm-bar { display: none !important; }
+
   /* reading view (renderer/reader.js) */
   #reader-btn[aria-pressed="true"] { border-color: var(--focus); }
   .reader { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column;
@@ -342,6 +355,8 @@
       <button id="closed-btn" title="Recently closed tabs and groups (Ctrl+Shift+T reopens the newest)" aria-haspopup="true" aria-expanded="false">↺</button>
       <div id="closed-pop" class="ab-pop closed-pop" role="dialog" aria-label="Recently closed" hidden></div>
       <button id="reader-btn" title="Reading view: just the article" aria-pressed="false">📖</button>
+      <button id="cam-btn" title="Camera and microphone for this site" aria-haspopup="true" aria-expanded="false" hidden>🎥</button>
+      <div id="cam-pop" class="ab-pop cam-pop" role="dialog" aria-label="Camera and microphone" hidden></div>
       <input id="url" placeholder="Search or enter address" spellcheck="false" autocomplete="off" aria-autocomplete="list" aria-controls="suggest">
       <div id="suggest" class="suggest" role="listbox" aria-label="Suggestions" hidden></div>
       <button id="ab-badge" class="ab-badge" aria-haspopup="true" aria-expanded="false">🛡 <span id="ab-count">0</span></button>
@@ -355,6 +370,13 @@
     </div>
     <div class="browser-area" id="browser-area">
     <div class="webviews" id="webviews">
+      <div class="perm-bar" id="perm-bar" role="alertdialog" aria-labelledby="perm-text" hidden>
+        <span id="perm-text"></span>
+        <span class="spacer"></span>
+        <button id="perm-block">Block</button>
+        <button id="perm-once">Allow once</button>
+        <button id="perm-always" class="primary">Always for this site</button>
+      </div>
       <div class="reader" id="reader" role="region" aria-label="Reading view" hidden>
         <div class="reader-bar">
           <button id="reader-smaller" title="Smaller text">A−</button>

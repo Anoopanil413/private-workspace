@@ -35,6 +35,7 @@ const { createAdblock } = require('./lib/adblock');
 const { matchShortcut, shouldStopOnEsc, zoomActionForWheel, createZoomAccumulator } = require('./renderer/shortcuts');
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
 const { readCapped } = require('./lib/fetch-capped');
+const { validatePerms, emptyPerms, permFor, setPerm, mediaKinds, hostOf: permHostOf } = require('./lib/site-perms');
 const { validateZoomPrefs, emptyZoomPrefs, zoomFor, setSiteZoom, hostOf: zoomHostOf } = require('./lib/site-zoom');
 const { faviconOk, faviconCandidates, FAVICON_MAX } = require('./renderer/tab-media');
 
@@ -130,6 +131,7 @@ app.on('web-contents-created', (_e, contents) => {
     if (type === 'webview') {
       tellScrolls(contents);
       watchTabMedia(contents);
+      watchTabPerms(contents);
       // Each new page opens at its site's remembered zoom (100 % when none).
       contents.on('did-navigate', (_event, url) => applySiteZoom(contents, url));
     }
@@ -360,10 +362,97 @@ function notifyWhenReady(message) {
   else notifyHost(message);
 }
 
+// ---- camera and microphone, per site (lib/site-perms.js) ----
+// A site's request waits for an answer in the app's own bar (renderer/app.js): Block,
+// Allow once (this tab, until it leaves the site) or Always (stored encrypted).
+// Screen sharing (display-capture) stays refused: its picker can't be protected.
+let permStore = null;
+let permPrefs = emptyPerms();
+const allowedOnce = new Map(); // webContents id -> host allowed for that tab
+const pendingPerms = new Map(); // request id -> { callback, wcId, host }
+let permSeq = 0;
+const isAppTab = (wc) => !!wc && !wc.isDestroyed() && wc.getType() === 'webview' && !!mainWin && wc.hostWebContents === mainWin.webContents;
+function mediaAllowed(wc, host) {
+  return !!host && (permFor(permPrefs, host) === 'allow' || (wc && allowedOnce.get(wc.id) === host));
+}
+function settlePending(match, granted) {
+  for (const [id, p] of pendingPerms) {
+    if (!match(p)) continue;
+    pendingPerms.delete(id);
+    p.callback(granted);
+    if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('perm:cancel', { id });
+  }
+}
+// A tab that leaves the site (or closes) loses "Allow once" and any open question.
+function watchTabPerms(contents) {
+  contents.on('did-navigate', (_event, url) => {
+    const host = permHostOf(url);
+    if (allowedOnce.has(contents.id) && allowedOnce.get(contents.id) !== host) allowedOnce.delete(contents.id);
+    settlePending((p) => p.wcId === contents.id && p.host !== host, false);
+  });
+  contents.once('destroyed', () => {
+    allowedOnce.delete(contents.id);
+    settlePending((p) => p.wcId === contents.id, false);
+  });
+}
+function askForMedia(wc, permission, callback, details) {
+  if (ALLOWED_PERMISSIONS.has(permission)) { callback(true); return; }
+  if (permission !== 'media' || !isAppTab(wc)) { callback(false); return; }
+  const host = permHostOf(details && (details.requestingUrl || details.securityOrigin)) || permHostOf(wc.getURL());
+  if (!host) { callback(false); return; }
+  if (mediaAllowed(wc, host)) { callback(true); return; }
+  const id = ++permSeq;
+  pendingPerms.set(id, { callback, wcId: wc.id, host });
+  mainWin.webContents.send('perm:ask', { id, webContentsId: wc.id, host, kinds: mediaKinds(details) });
+}
+ipcMain.handle('perm:answer', async (event, { id, choice } = {}) => {
+  if (event.sender !== mainWin?.webContents) return false;
+  const p = pendingPerms.get(id);
+  if (!p) return false;
+  pendingPerms.delete(id);
+  if (choice === 'always' && permStore) {
+    permPrefs = setPerm(permPrefs, p.host, 'allow');
+    permStore.save(permPrefs).catch(() => {});
+  } else if (choice === 'once') {
+    allowedOnce.set(p.wcId, p.host);
+  }
+  p.callback(choice === 'always' || choice === 'once');
+  // Other requests from the same tab and site waiting behind this one get the same answer.
+  settlePending((q) => q.wcId === p.wcId && q.host === p.host, choice === 'always' || choice === 'once');
+  return true;
+});
+ipcMain.handle('perm:state', (event, url) => {
+  if (event.sender !== mainWin?.webContents) return null;
+  const host = permHostOf(String(url));
+  return { host, always: permFor(permPrefs, host) === 'allow', sites: Object.keys(permPrefs.sites).sort() };
+});
+ipcMain.handle('perm:revoke', async (event, host) => {
+  if (event.sender !== mainWin?.webContents || typeof host !== 'string') return false;
+  permPrefs = setPerm(permPrefs, host, null);
+  for (const [wcId, h] of allowedOnce) if (h === host) allowedOnce.delete(wcId);
+  try { await permStore?.save(permPrefs); return true; } catch { return false; }
+});
+// Live camera / microphone in a tab (webview-preload.js reports them) -> 🎥 🎙 on the tab.
+ipcMain.on('media:live', (event, { video, audio } = {}) => {
+  if (!isAppTab(event.sender) || !mainWin) return;
+  mainWin.webContents.send('tab:media', { webContentsId: event.sender.id, video: !!video, audio: !!audio });
+});
+
 function setupSession() {
   const ses = session.fromPartition(PARTITION);
-  ses.setPermissionRequestHandler((_wc, permission, callback) => callback(ALLOWED_PERMISSIONS.has(permission)));
-  ses.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
+  ses.setPermissionRequestHandler(askForMedia);
+  ses.setPermissionCheckHandler((wc, permission, origin) => {
+    if (ALLOWED_PERMISSIONS.has(permission)) return true;
+    if (permission !== 'media' || (wc && !isAppTab(wc))) return false;
+    return mediaAllowed(wc, permHostOf(origin) || (wc && permHostOf(wc.getURL())));
+  });
+  permStore = createSecureStore({
+    file: path.join(app.getPath('userData'), 'site-perms.enc'),
+    cipher: dpapi,
+    validate: validatePerms,
+    empty: emptyPerms,
+  });
+  permStore.load().then((prefs) => { permPrefs = prefs; });
   ses.setDevicePermissionHandler(() => false);
 
   // Save downloads straight to a folder instead of showing a native Save dialog.
@@ -866,7 +955,7 @@ app.on('will-quit', () => globalShortcut.unregisterAll());
 // Pending notes, session and dark-mode saves, waiting at most 5 s (a stuck disk).
 const SAVE_WAIT_MS = 5000;
 function waitForSaves() {
-  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle()]);
+  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle(), permStore?.whenIdle()]);
   return Promise.race([saves, new Promise((r) => setTimeout(r, SAVE_WAIT_MS))]);
 }
 

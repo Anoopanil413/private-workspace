@@ -19,6 +19,18 @@ contextBridge.exposeInMainWorld('workspace', {
     dataUrl: msg && typeof msg.dataUrl === 'string' && msg.dataUrl.startsWith('data:image/') ? msg.dataUrl : null,
   })),
   onTabAudio: (fn) => ipcRenderer.on('tab:audio', (_e, msg) => fn({ webContentsId: Number(msg && msg.webContentsId), audible: Boolean(msg && msg.audible) })),
+  // Camera and microphone per site (main.js askForMedia).
+  perm: {
+    onAsk: (fn) => ipcRenderer.on('perm:ask', (_e, m) => fn({
+      id: Number(m && m.id), webContentsId: Number(m && m.webContentsId), host: String(m && m.host),
+      kinds: Array.isArray(m && m.kinds) ? m.kinds.map(String) : [],
+    })),
+    onCancel: (fn) => ipcRenderer.on('perm:cancel', (_e, m) => fn({ id: Number(m && m.id) })),
+    answer: (id, choice) => ipcRenderer.invoke('perm:answer', { id: Number(id), choice: String(choice) }),
+    state: (url) => ipcRenderer.invoke('perm:state', String(url)),
+    revoke: (host) => ipcRenderer.invoke('perm:revoke', String(host)),
+  },
+  onTabMedia: (fn) => ipcRenderer.on('tab:media', (_e, m) => fn({ webContentsId: Number(m && m.webContentsId), video: Boolean(m && m.video), audio: Boolean(m && m.audio) })),
   onPageScroll: (fn) => ipcRenderer.on('workspace-page-scroll', () => fn()),
   onWindowFocus: (fn) => ipcRenderer.on('workspace-focus', (_e, msg) => fn({ focused: Boolean(msg && msg.focused) })),
   onShortcut: (fn) => ipcRenderer.on('workspace-shortcut', (_e, msg) => fn({ action: String(msg && msg.action) })),

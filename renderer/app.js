@@ -647,6 +647,110 @@
   });
   url.addEventListener('blur', closeSuggest);
 
+  // ---- camera and microphone per site (main.js askForMedia; lib/site-perms.js) ----
+  const permBar = byId('perm-bar');
+  const camBtn = byId('cam-btn');
+  const camPop = byId('cam-pop');
+  const permAsks = new Map(); // webContents id -> [{ id, host, kinds }]
+  const wcIdOf = (t) => { try { return t ? t.webview.getWebContentsId() : null; } catch { return null; } };
+  const kindsText = (kinds) => kinds.join(' and ');
+  function paintPermBar() {
+    const t = tabs.active();
+    const ask = (permAsks.get(wcIdOf(t)) || [])[0];
+    permBar.hidden = !ask;
+    if (!ask) return;
+    byId('perm-text').textContent = `${ask.host} wants to use your ${kindsText(ask.kinds)}.`;
+    permBar.dataset.id = String(ask.id);
+  }
+  function dropAsk(id) {
+    for (const [wcId, list] of permAsks) {
+      const rest = list.filter((a) => a.id !== id);
+      if (rest.length) permAsks.set(wcId, rest); else permAsks.delete(wcId);
+    }
+    paintPermBar();
+  }
+  window.workspace.perm.onAsk((ask) => {
+    permAsks.set(ask.webContentsId, [...(permAsks.get(ask.webContentsId) || []), ask]);
+    const asking = tabs.list().find((t) => wcIdOf(t) === ask.webContentsId);
+    if (asking && asking !== tabs.active()) {
+      showNotice(`${ask.host} (in another tab) wants to use your ${kindsText(ask.kinds)}.`, {
+        sticky: true, action: { label: 'Show', onClick: () => tabs.activate(asking.id) },
+      });
+    }
+    paintPermBar();
+  });
+  window.workspace.perm.onCancel(({ id }) => dropAsk(id));
+  async function answerPerm(choice) {
+    const id = Number(permBar.dataset.id);
+    dropAsk(id);
+    await window.workspace.perm.answer(id, choice);
+    refreshCamBadge();
+  }
+  byId('perm-block').addEventListener('click', () => answerPerm('block'));
+  byId('perm-once').addEventListener('click', () => answerPerm('once'));
+  byId('perm-always').addEventListener('click', () => answerPerm('always'));
+  window.workspace.onTabMedia(({ webContentsId, video, audio }) => {
+    const t = tabs.list().find((x) => wcIdOf(x) === webContentsId);
+    if (t) tabs.setMedia(t.id, { video, audio });
+  });
+  // 🎥 in the address bar: this site may use the camera/microphone (or is using them).
+  let camState = null;
+  async function refreshCamBadge() {
+    const t = tabs.active();
+    if (!t) { camBtn.hidden = true; return; }
+    try { camState = await window.workspace.perm.state(t.url); } catch { camState = null; }
+    if (tabs.active() !== t) return;
+    camBtn.hidden = !((camState && camState.always) || (t.media && (t.media.video || t.media.audio)));
+  }
+  function closeCamPop() { camPop.hidden = true; camBtn.setAttribute('aria-expanded', 'false'); }
+  function renderCamPop() {
+    const head = document.createElement('b');
+    head.textContent = 'Camera and microphone';
+    const parts = [head];
+    const here = document.createElement('span');
+    here.className = 'ab-sub';
+    here.textContent = camState && camState.host
+      ? (camState.always ? `Always allowed for ${camState.host}.` : `${camState.host} isn't allowed for good (it asks each time).`)
+      : '';
+    parts.push(here);
+    if (camState && camState.always) {
+      const block = document.createElement('button');
+      block.textContent = 'Block from now on';
+      block.addEventListener('click', async () => { await window.workspace.perm.revoke(camState.host); await refreshCamBadge(); renderCamPop(); });
+      parts.push(block);
+    }
+    const sites = (camState && camState.sites) || [];
+    if (sites.length) {
+      const title = document.createElement('span');
+      title.className = 'ab-sub';
+      title.textContent = 'Sites you allowed:';
+      parts.push(title, ...sites.map((host) => {
+        const row = document.createElement('div');
+        row.className = 'cam-row';
+        const name = document.createElement('span');
+        name.textContent = host;
+        const remove = document.createElement('button');
+        remove.textContent = 'Remove';
+        remove.addEventListener('click', async () => { await window.workspace.perm.revoke(host); await refreshCamBadge(); renderCamPop(); });
+        row.append(name, remove);
+        return row;
+      }));
+    }
+    camPop.replaceChildren(...parts);
+  }
+  camBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!camPop.hidden) { closeCamPop(); return; }
+    await refreshCamBadge();
+    renderCamPop();
+    camPop.hidden = false;
+    camBtn.setAttribute('aria-expanded', 'true');
+  });
+  camPop.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', closeCamPop);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCamPop(); });
+  tabs.onChange(() => { paintPermBar(); refreshCamBadge(); });
+
   // ---- reading view (renderer/reader.js): the shown page's article as clean text ----
   const readerEl = byId('reader');
   const readerBtn = byId('reader-btn');

@@ -159,6 +159,14 @@ do. In a very narrow window the panel hides until there's room.
 - **Fullscreen video** (YouTube's ⛶ button, F in most players) fills the whole screen; Esc brings the workspace back.
 - **Ctrl+click** or middle-click on a link opens it in a new tab in the background.
 
+## Camera and microphone (video calls)
+
+The first time a site wants your camera or microphone (Meet, Teams, Zoom on the web …), a bar above the page asks:
+**Block**, **Allow once** (until that tab leaves the site) or **Always for this site**. A tab shows 🎥 / 🎙 while it
+uses them. On a site you allowed, **🎥** next to the address bar shows that it's allowed, with **Block from now on**
+and the list of all sites you allowed (**Remove** takes one back). Screen sharing by sites stays off: Windows' picker
+for it can't be hidden from capture.
+
 ## Reading view
 
 **📖** (left of the address bar) shows the page's article as clean text, without ads, pop-ups, menus or sidebars.
@@ -269,7 +277,8 @@ file picker, which is also hidden.
 | `window.print()` | The Windows print dialog belongs to `explorer.exe` and can't be protected, so the page is saved as a PDF to `Downloads\Private Workspace` instead | No dialog opens |
 | Links that open another app (`mailto:`, `whatsapp:` …) | Blocked, with a notice | — |
 | Downloads | Saved straight to `Downloads\Private Workspace`, no Save dialog | — |
-| Notifications, camera, microphone, location | Denied (notifications would appear outside the window) | — |
+| Notifications, location, screen sharing by sites | Denied (notifications would appear outside the window; the screen-share picker can't be protected) | — |
+| Camera and microphone | Never without asking: the app's own bar asks (Block / Allow once / Always for this site). "Allow once" ends when the tab leaves the site; "Always" is stored encrypted in `site-perms.enc`; Block isn't remembered. 🎥 🎙 show on a tab while it uses them | Unit-tested (`site-perms`); fake-device smoke test |
 | Exporting / importing notes | Export writes straight to `Downloads\Private Workspace` (no Save dialog): **encrypted** `.pwnotes` (your password, scrypt + AES-256-GCM; opens on any PC) or plain `.txt` (formatting removed; checklists as `[x]` / `[ ]`). Import uses the app's own Open dialog and adds notes without duplicating ones you have: `.pwnotes` keeps all formatting, `.md` files are converted to formatted notes, other text files come in as plain lines | Unit-tested (`notes-export`) |
 | Bright pages lighting up the room | **Dark mode for websites** (🌙 button next to the address bar), per site: *Normal (as Windows)*, *Site's dark theme* (asks the site for its own dark design), or *Force dark* (darkens any page). "Use for all sites" sets the default. Choices are stored encrypted | Unit-tested (`dark-mode`); brightness measured on real pages |
 | People looking at your screen | **Blur when away** (on by default, ◐ button in the top bar): while another app is in front, everything in the workspace, web pages included, is blurred, and it clears when you click back in | Unit-tested (`blur`); blur measured on a real capture |
