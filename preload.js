@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld('workspace', {
   copyImage: (webContentsId, x, y, src) => ipcRenderer.invoke('page:copy-image', { webContentsId, x, y, src: String(src || '') }),
   leaveFullscreen: () => ipcRenderer.invoke('page:leave-fullscreen'),
   imageData: (webContentsId, src) => ipcRenderer.invoke('page:image-data', { webContentsId: Number(webContentsId), src: String(src || '') }),
+  snapshot: (webContentsId, rect) => ipcRenderer.invoke('page:snapshot', {
+    webContentsId: Number(webContentsId),
+    rect: rect ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null,
+  }),
   pipState: (webContentsId) => ipcRenderer.invoke('page:pip-state', Number(webContentsId)),
   pip: (webContentsId, x, y) => ipcRenderer.invoke('page:pip', { webContentsId: Number(webContentsId), x: Number(x), y: Number(y) }),
   onTabFavicon: (fn) => ipcRenderer.on('tab:favicon', (_e, msg) => fn({

@@ -161,7 +161,7 @@
     try { loadingMainFrame = !!(t && t.webview.isLoadingMainFrame()); } catch {}
     const stops = PWShortcuts.hostEscStops({
       browserShown: browserShown(),
-      overlayOpen: !!document.querySelector('.ab-pop:not([hidden]), #ctx-menu:not([hidden]), .side-notes.picker-open, dialog[open], #reader:not([hidden])'),
+      overlayOpen: !!document.querySelector('.ab-pop:not([hidden]), #ctx-menu:not([hidden]), .side-notes.picker-open, dialog[open], #reader:not([hidden]), #snap:not([hidden])'),
       typing: !!(e.target.closest && e.target.closest('input, textarea, [contenteditable="true"]')),
       loadingMainFrame,
     });
@@ -213,6 +213,7 @@
   function runAction(action) {
     if (action === 'new-tab') { newTab(); return true; }
     if (action === 'toggle-notes') { toggleSideNotes(); return true; }
+    if (action === 'snapshot') { if (browserShown()) startSnapshot(); return browserShown(); }
     // Everything else only while the browser is shown; Notes keeps its own keys.
     if (!browserShown()) return false;
     const t = tabs.active();
@@ -835,6 +836,55 @@
   // Another tab, or the page went elsewhere (an #anchor change doesn't count): reading view closes.
   const noHash = (u) => String(u || '').split('#')[0];
   tabs.onChange((t) => { if (readerTab && (t !== readerTab || noHash(t.url) !== noHash(readerUrl))) closeReader(); });
+
+  // ---- page snapshot into a note (renderer/snapshot.js) ----
+  const snapEl = byId('snap');
+  const snapRect = byId('snap-rect');
+  let snapStart = null;
+  let snapTab = null;
+  function endSnapshot() { snapEl.hidden = true; snapRect.hidden = true; snapStart = null; }
+  function startSnapshot() {
+    const t = tabs.active();
+    if (t && t.crashed) { showNotice('This page crashed. Reload it first, then take a snapshot.'); return; }
+    if (!t || isBlank(t.url)) { showNotice('Open a page first, then take a snapshot of it.'); return; }
+    snapTab = t;
+    snapStart = null;
+    snapRect.hidden = true;
+    snapEl.hidden = false;
+    snapEl.focus();
+  }
+  const snapPoint = (e) => { const r = snapEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  snapEl.addEventListener('pointerdown', (e) => { snapStart = snapPoint(e); snapEl.setPointerCapture(e.pointerId); });
+  snapEl.addEventListener('pointermove', (e) => {
+    if (!snapStart) return;
+    const p = snapPoint(e);
+    Object.assign(snapRect.style, {
+      left: `${Math.min(snapStart.x, p.x)}px`, top: `${Math.min(snapStart.y, p.y)}px`,
+      width: `${Math.abs(p.x - snapStart.x)}px`, height: `${Math.abs(p.y - snapStart.y)}px`,
+    });
+    snapRect.hidden = false;
+  });
+  snapEl.addEventListener('pointerup', async (e) => {
+    if (!snapStart) return;
+    const r = snapEl.getBoundingClientRect();
+    const rect = PWSnapshot.dragRect(snapStart, snapPoint(e), { width: r.width, height: r.height });
+    const tab = snapTab;
+    endSnapshot();
+    if (!tab || !tabs.list().includes(tab)) return;
+    let data = null;
+    try { data = await window.workspace.snapshot(tab.webview.getWebContentsId(), rect); } catch {}
+    const img = data ? await PWRichEditor.noteImage(PWRichEditor.dataUrlToBlob(data)) : { error: 'the page could not be captured' };
+    if (img.error) { showNotice(`No snapshot: ${img.error}.`); return; }
+    const shown = noteBeside();
+    const note = await notesUI.append(shown ? shown.id : null, `<p>${img.html}</p>${PWClip.sourceHtml({ title: tab.title, url: tab.url })}`);
+    if (!note.ok) { showNotice(`Could not add the snapshot to a note: ${note.error || 'unknown error'}.`, { sticky: true }); return; }
+    showNotice(`Snapshot added to "${note.title}".`, shown && shown.id === note.id ? {} : {
+      action: { label: 'Show', onClick: () => showNoteBeside(note.id) },
+    });
+  });
+  snapEl.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); endSnapshot(); } });
+  byId('snap-btn').addEventListener('click', startSnapshot);
+  tabs.onChange((t) => { if (!snapEl.hidden && t !== snapTab) endSnapshot(); });
 
   // ---- new tab page (renderer/newtab.js): over a blank tab, from what's in the app ----
   const newTabEl = byId('newtab');

@@ -655,6 +655,23 @@ ipcMain.handle('page:image-data', async (event, { webContentsId, src } = {}) => 
   }
 });
 
+// Page snapshot into a note: a picture of the tab's own page (not of the screen), of the
+// dragged rectangle or the whole visible page, as a PNG data: URL for the host to shrink.
+ipcMain.handle('page:snapshot', async (event, { webContentsId, rect } = {}) => {
+  const page = pipPage(event, webContentsId);
+  if (!page || page.isCrashed()) return null;
+  const ok = (n) => Number.isFinite(n) && n >= 0 && n <= 20000;
+  const area = rect && ['x', 'y', 'width', 'height'].every((k) => ok(rect[k])) && rect.width > 0 && rect.height > 0
+    ? { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) }
+    : undefined;
+  try {
+    const img = await page.capturePage(area);
+    return img.isEmpty() ? null : img.toDataURL();
+  } catch {
+    return null;
+  }
+});
+
 ipcMain.handle('page:pip-state', async (event, webContentsId) => {
   const page = pipPage(event, webContentsId);
   if (!page) return { allowed: false, inPip: false };

@@ -122,3 +122,8 @@ test('createZoomAccumulator: one zoom step per mouse notch, and a touchpad has t
   assert.equal(z.take(), true);
   assert.equal(z.take(), false);
 });
+
+test('Ctrl+Shift+S takes a snapshot of the page; Ctrl+S alone does nothing', () => {
+  assert.equal(matchShortcut(ctrl('S', { shift: true })), 'snapshot');
+  assert.equal(matchShortcut(ctrl('s')), null);
+});

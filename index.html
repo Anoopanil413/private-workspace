@@ -200,6 +200,14 @@
   .sg-row button { padding: 3px 10px; font-size: 12px; }
   .sg-save-all { margin-top: 6px; align-self: flex-start; font-size: 12px; padding: 4px 10px; }
   .sg-save-all:disabled { opacity: .5; cursor: default; }
+  /* page snapshot (renderer/snapshot.js) */
+  .snap { position: absolute; inset: 0; z-index: 8; cursor: crosshair; background: rgba(0,0,0,.18); outline: none; }
+  .snap[hidden] { display: none; }
+  .snap-hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: var(--bar); color: var(--text);
+               border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+  .snap-rect { position: absolute; border: 2px dashed var(--accent); background: rgba(52,211,153,.12); pointer-events: none; }
+  .snap-rect[hidden] { display: none; }
+
   /* new tab page (renderer/newtab.js) */
   .newtab { position: absolute; inset: 0; z-index: 3; background: var(--bg); color: var(--text); overflow-y: auto; }
   .newtab[hidden] { display: none; }
@@ -376,6 +384,7 @@
       <button id="closed-btn" title="Recently closed tabs and groups (Ctrl+Shift+T reopens the newest)" aria-haspopup="true" aria-expanded="false">↺</button>
       <div id="closed-pop" class="ab-pop closed-pop" role="dialog" aria-label="Recently closed" hidden></div>
       <button id="reader-btn" title="Reading view: just the article" aria-pressed="false">📖</button>
+      <button id="snap-btn" title="Snapshot of the page into a note (Ctrl+Shift+S)">📸</button>
       <button id="cam-btn" title="Camera and microphone for this site" aria-haspopup="true" aria-expanded="false" hidden>🎥</button>
       <div id="cam-pop" class="ab-pop cam-pop" role="dialog" aria-label="Camera and microphone" hidden></div>
       <input id="url" placeholder="Search or enter address" spellcheck="false" autocomplete="off" aria-autocomplete="list" aria-controls="suggest">
@@ -391,6 +400,10 @@
     </div>
     <div class="browser-area" id="browser-area">
     <div class="webviews" id="webviews">
+      <div class="snap" id="snap" tabindex="-1" role="dialog" aria-label="Snapshot" hidden>
+        <div class="snap-hint">Drag over part of the page, or click to snap all of it · Esc cancels</div>
+        <div class="snap-rect" id="snap-rect" hidden></div>
+      </div>
       <div class="newtab" id="newtab" role="region" aria-label="New tab" hidden>
         <div class="nt-inner">
           <div class="nt-tiles" id="nt-tiles"></div>
@@ -530,6 +543,7 @@
 <script src="node_modules/@mozilla/readability/Readability-readerable.js"></script>
 <script src="renderer/reader.js"></script>
 <script src="renderer/newtab.js"></script>
+<script src="renderer/snapshot.js"></script>
 <script src="renderer/context-menu.js"></script>
 <script src="renderer/app.js"></script>
 </body>

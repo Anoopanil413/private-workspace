@@ -91,6 +91,7 @@ The usual browser keys work, also while you're typing inside a web page:
 | Ctrl+= / Ctrl+- / Ctrl+0, Ctrl + mouse wheel | Zoom in / out / reset (remembered per site, also after a restart; stored encrypted in `zoom-sites.enc`) |
 | Ctrl+D | Add the page to quick open (its links open in a new tab, or in the tab you're on if that one is blank) |
 | Ctrl+Shift+N | Notes beside the page (open / close) |
+| Ctrl+Shift+S | Snapshot of the page (or a dragged part) into a note |
 
 The address bar opens sites (`example.com`), local addresses (`localhost:3000`, `192.168.1.10`) and searches
 DuckDuckGo for anything else. While you type it suggests your open tabs ("Switch to tab"), quick-open links and saved
@@ -227,6 +228,11 @@ Notes are rich text: formatting shows as you type. Use the toolbar above the not
 
 Pasting from web pages, Word or Google Docs keeps bold, italic, underline, strikethrough, lists and headings;
 fonts, colours, links and scripts are removed.
+
+**Page snapshot:** **📸** (left of the address bar) or **Ctrl+Shift+S** (also from inside a page): drag over part of
+the page, or click to snap all of it (Esc cancels). The picture goes into the note open beside the page (or a new
+note) with the page's name and address under it. It's a picture of the page itself, taken by the app, never a
+screenshot file.
 
 **Images:** paste or drop a picture or screenshot into a note, or right-click an image on a page → **Add image to
 note**. Images are shrunk (longest side 1600 px, WebP; at most 3 MB each) and stored inside the note, so they're
