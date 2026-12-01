@@ -35,6 +35,7 @@ const { createAdblock } = require('./lib/adblock');
 const { matchShortcut, shouldStopOnEsc, zoomActionForWheel, createZoomAccumulator } = require('./renderer/shortcuts');
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
 const { readCapped } = require('./lib/fetch-capped');
+const { validateZoomPrefs, emptyZoomPrefs, zoomFor, setSiteZoom, hostOf: zoomHostOf } = require('./lib/site-zoom');
 const { faviconOk, FAVICON_MAX } = require('./renderer/tab-media');
 
 // Global shortcut that hides (and restores) every window of the app, even when
@@ -121,6 +122,8 @@ app.on('web-contents-created', (_e, contents) => {
     if (type === 'webview') {
       tellScrolls(contents);
       watchTabMedia(contents);
+      // Each new page opens at its site's remembered zoom (100 % when none).
+      contents.on('did-navigate', (_event, url) => applySiteZoom(contents, url));
     }
     // Dark mode for websites: each new page gets its site's setting.
     contents.on('did-start-navigation', (details, url, isInPlace, isMainFrame) => {
@@ -251,6 +254,24 @@ function resetBlocked(id) {
 // Choices are per site and reveal browsing, so they're stored encrypted.
 let darkPrefs = emptyDarkPrefs();
 let darkStore = null; // created once the app is ready (safeStorage needs that)
+// Zoom per site (lib/site-zoom.js), encrypted like the dark-mode choices.
+let zoomStore = null;
+let zoomPrefs = emptyZoomPrefs();
+const appTabs = () => webContents.getAllWebContents()
+  .filter((c) => !c.isDestroyed() && c.getType() === 'webview' && mainWin && c.hostWebContents === mainWin.webContents);
+function applySiteZoom(contents, url) {
+  if (!contents.isDestroyed() && zoomHostOf(url)) contents.setZoomFactor(zoomFor(zoomPrefs, url));
+}
+ipcMain.handle('zoom:set', async (event, { url, factor } = {}) => {
+  if (event.sender !== mainWin?.webContents || !zoomStore) return false;
+  const next = setSiteZoom(zoomPrefs, String(url), Number(factor));
+  if (next === zoomPrefs) return false;
+  zoomPrefs = next;
+  // Other open tabs on the same site follow, as in Chrome.
+  const host = zoomHostOf(String(url));
+  for (const c of appTabs()) if (zoomHostOf(c.getURL()) === host) applySiteZoom(c, c.getURL());
+  try { await zoomStore.save(zoomPrefs); return true; } catch { return false; }
+});
 
 // Send the DevTools-protocol commands for this page's mode. Fails quietly if another
 // debugger is attached or the page is gone.
@@ -345,6 +366,13 @@ function setupSession() {
     empty: emptyDarkPrefs,
   });
   darkStore.load().then((prefs) => { darkPrefs = prefs; applyDarkAll(); });
+  zoomStore = createSecureStore({
+    file: path.join(app.getPath('userData'), 'zoom-sites.enc'),
+    cipher: dpapi,
+    validate: validateZoomPrefs,
+    empty: emptyZoomPrefs,
+  });
+  zoomStore.load().then((prefs) => { zoomPrefs = prefs; for (const c of appTabs()) applySiteZoom(c, c.getURL()); });
 
   adblock.start(ses, onBlocked).then((running) => {
     if (!running) notifyWhenReady('Ad blocking is off: the block list could not be downloaded. Pages still load normally.');
@@ -742,7 +770,7 @@ app.on('will-quit', () => globalShortcut.unregisterAll());
 // Pending notes, session and dark-mode saves, waiting at most 5 s (a stuck disk).
 const SAVE_WAIT_MS = 5000;
 function waitForSaves() {
-  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle()]);
+  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle()]);
   return Promise.race([saves, new Promise((r) => setTimeout(r, SAVE_WAIT_MS))]);
 }
 

@@ -88,7 +88,7 @@ The usual browser keys work, also while you're typing inside a web page:
 | Ctrl+R, F5 / Ctrl+Shift+R, Ctrl+F5 | Reload / reload without the cache |
 | Alt+← / Alt+→, mouse back/forward buttons | Back / forward |
 | Ctrl+F, then Enter / Shift+Enter, F3 / Shift+F3 | Find in page, next / previous match |
-| Ctrl+= / Ctrl+- / Ctrl+0, Ctrl + mouse wheel | Zoom in / out / reset |
+| Ctrl+= / Ctrl+- / Ctrl+0, Ctrl + mouse wheel | Zoom in / out / reset (remembered per site, also after a restart; stored encrypted in `zoom-sites.enc`) |
 | Ctrl+D | Add the page to quick open (its links open in a new tab, or in the tab you're on if that one is blank) |
 | Ctrl+Shift+N | Notes beside the page (open / close) |
 

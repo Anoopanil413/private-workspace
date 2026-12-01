@@ -36,6 +36,9 @@ contextBridge.exposeInMainWorld('workspace', {
     load: () => ipcRenderer.invoke('groups:load'),
     save: (data) => ipcRenderer.invoke('groups:save', data),
   },
+  zoom: {
+    set: (url, factor) => ipcRenderer.invoke('zoom:set', { url: String(url), factor: Number(factor) }),
+  },
   session: {
     load: () => ipcRenderer.invoke('session:load'),
     save: (session) => ipcRenderer.invoke('session:save', session),

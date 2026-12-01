@@ -231,9 +231,9 @@
       case 'find': openFind(); break;
       case 'find-next': findStep(true); break;
       case 'find-prev': findStep(false); break;
-      case 'zoom-in': safely(() => w.setZoomFactor(PWShortcuts.nextZoom(w.getZoomFactor(), 1))); paintZoom(); break;
-      case 'zoom-out': safely(() => w.setZoomFactor(PWShortcuts.nextZoom(w.getZoomFactor(), -1))); paintZoom(); break;
-      case 'zoom-reset': safely(() => w.setZoomFactor(1)); paintZoom(); break;
+      case 'zoom-in': safely(() => w.setZoomFactor(PWShortcuts.nextZoom(w.getZoomFactor(), 1))); zoomChanged(t); break;
+      case 'zoom-out': safely(() => w.setZoomFactor(PWShortcuts.nextZoom(w.getZoomFactor(), -1))); zoomChanged(t); break;
+      case 'zoom-reset': safely(() => w.setZoomFactor(1)); zoomChanged(t); break;
       case 'bookmark': document.getElementById('star').click(); break;
       default:
         if (/^tab-[1-8]$/.test(action)) { switchTo(Number(action.slice(4))); break; }
@@ -251,7 +251,12 @@
   // Keys pressed inside a web page, forwarded by the main process; mouse back/forward.
   window.workspace.onShortcut(({ action }) => runAction(action));
 
-  // ---- zoom indicator ----
+  // ---- zoom indicator; the zoom is remembered for the site (lib/site-zoom.js) ----
+  function zoomChanged(t) {
+    paintZoom();
+    if (!t) return;
+    try { window.workspace.zoom.set(t.url, t.webview.getZoomFactor()); } catch { /* not attached yet */ }
+  }
   const zoomBadge = document.getElementById('zoom-badge');
   function paintZoom() {
     const t = tabs.active();
