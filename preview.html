@@ -427,10 +427,10 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="browser" data-id="loading-error" data-name="Loading bar + error page">
+<article class="card" data-cat="browser" data-id="loading-error" data-name="Error page + padlock">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span></div>
-  <h3>Loading indicator, page title and error page</h3>
-  <p>Today a slow or failed page just shows white. Add a progress line, a padlock for HTTPS, and a friendly error page with Retry.</p>
+  <h3>"Can't reach this site" page and padlock</h3>
+  <p>The loading spinner and Stop are done. Still missing: when a site can't be reached (offline, typo, server down) the page is blank and the tab keeps the old title. Show a clear message with <b>Try again</b>, and a 🔒 for HTTPS in the address bar.</p>
   <div class="visual ba">
     <figure><figcaption>Loading</figcaption>
       <div class="win">
@@ -719,7 +719,7 @@ a91ff0c3d7e25b68…
 </article>
 
 <!-- ===================== NEW IDEAS (2026-11-25) ===================== -->
-<article class="card" data-cat="browser" data-new data-rec data-id="tab-groups" data-name="Tab groups (save + reopen)">
+<article class="card" data-cat="browser" data-rec data-id="tab-groups" data-name="Tab groups (save + reopen)">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">M</span><span class="rec">★ Recommended</span></div>
   <h3>Tab groups you can save and reopen</h3>
   <p>Put tabs into a named, coloured group ("Job hunt", "Bank &amp; bills"). Save a group and reopen all its tabs later with one click, from the 🗂 menu. Collapse a group to tidy the tab bar. Saved encrypted like your notes.</p>
@@ -744,7 +744,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="browser" data-new data-id="pinned-tabs" data-name="Pinned tabs">
+<article class="card" data-cat="browser" data-id="pinned-tabs" data-name="Pinned tabs">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span></div>
   <h3>Pinned tabs</h3>
   <p>Pin the sites you always keep open (mail, WhatsApp). They shrink to an icon at the left, can't be closed by accident with Ctrl+W, and always come back after a restart.</p>
@@ -760,7 +760,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="notes" data-new data-rec data-id="split-notes" data-name="Notes beside the page">
+<article class="card" data-cat="notes" data-rec data-id="split-notes" data-name="Notes beside the page">
   <div class="meta"><span class="tag notes">Notes</span><span class="effort">M</span><span class="rec">★ Recommended</span></div>
   <h3>Notes beside the page</h3>
   <p>Open a note in a side panel next to the web page, so you can read and write at the same time instead of switching screens. Drag the divider to resize; Ctrl+Shift+N toggles it.</p>
@@ -778,7 +778,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="notes" data-new data-id="clip-to-note" data-name="Send selection to a note">
+<article class="card" data-cat="notes" data-id="clip-to-note" data-name="Send selection to a note">
   <div class="meta"><span class="tag notes">Notes</span><span class="effort">S</span></div>
   <h3>Send selected text to a note</h3>
   <p>Select text on a page, right-click → <b>Add to note</b>. It's added to the note you choose (or a new one) as a quote with the page's link, without copying through the clipboard.</p>
@@ -799,7 +799,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="browser" data-new data-id="history" data-name="Private history (Ctrl+H)">
+<article class="card" data-cat="browser" data-id="history" data-name="Private history (Ctrl+H)">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">M</span></div>
   <h3>Private history you control (Ctrl+H)</h3>
   <p>Find a page you visited earlier. History is stored encrypted, searchable, and auto-deleted after a time you choose (1 day, 7 days, never kept). One click clears it all.</p>
@@ -816,7 +816,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="browser" data-new data-id="sleep-tabs" data-name="Sleeping tabs (save memory)">
+<article class="card" data-cat="browser" data-id="sleep-tabs" data-name="Sleeping tabs (save memory)">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span></div>
   <h3>Sleeping tabs</h3>
   <p>Tabs you haven't looked at for 30 minutes unload to free memory and stop running in the background. They show faded and reload when you click them. Pinned tabs and tabs playing audio stay awake.</p>
@@ -824,6 +824,118 @@ a91ff0c3d7e25b68…
     <div class="win">
       <div class="w-tabs"><span class="w-tab active">✉ Inbox</span><span class="w-tab" style="opacity:.45">💤 News</span><span class="w-tab" style="opacity:.45">💤 Shop</span><span class="w-tab">🎵 Music</span></div>
       <div class="notice">2 tabs asleep · saved about 600 MB</div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<!-- ===================== BUILT 2026-12-01 ===================== -->
+<article class="card" data-cat="browser" data-id="browser-basics" data-name="Browser basics">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">M</span></div>
+  <h3>Browser basics, like Chrome</h3>
+  <p>Spinner on a loading tab with ⟳ → ✕ (Stop, Esc), a message with Reload for a crashed page, ← → greyed out when there's nowhere to go, the current tab kept in view, video fullscreen that fills the screen, Ctrl + mouse wheel zoom, quick-open links in a new tab.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-tabs"><span class="w-tab active">◌ Loading…</span><span class="w-tab">💥 Mail</span><span class="w-tab plus">＋</span></div>
+      <div class="w-nav"><span class="btn" style="opacity:.35">←</span><span class="btn" style="opacity:.35">→</span><span class="btn">✕</span><span class="w-url">news.example.com</span></div>
+      <div class="w-page" style="text-align:center;color:#555"><b>This page crashed.</b><br><span class="btn">Reload</span></div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="browser" data-id="drag-tabs" data-name="Drag tabs into groups">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span></div>
+  <h3>Drag tabs, into and out of groups</h3>
+  <p>Drag a tab to move it. Drop it between two tabs of a group (or on the group's chip) to put it in, outside the group to take it out. Drag a chip to move the whole group.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-tabs">
+        <span class="w-tab" style="background:#1e3a5f;color:#93c5fd;font-weight:600">● Job hunt</span>
+        <span class="w-tab" style="box-shadow:inset 0 2px 0 #60a5fa">in LinkedIn</span>
+        <span style="width:3px;background:var(--accent);border-radius:2px"></span>
+        <span class="w-tab" style="box-shadow:inset 0 2px 0 #60a5fa">✉ Gmail</span>
+        <span class="w-tab active" style="opacity:.6;transform:translateY(-3px)">📄 CV draft ✋</span>
+      </div>
+      <div class="w-page"><div class="ln m"></div><div class="ln s"></div></div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<!-- ===================== NEW IDEAS (2026-12-01) ===================== -->
+<article class="card" data-cat="browser" data-new data-id="login-prompt" data-name="Sign-in box for protected sites">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span></div>
+  <h3>Sign-in box for protected sites</h3>
+  <p>Routers, printers and some office sites ask for a username and password before the page opens. Today you only see their error. Show the app's own sign-in box (inside the protected window), nothing saved.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-nav"><span class="w-url">192.168.1.1</span></div>
+      <div class="w-page" style="background:var(--bg);color:var(--text);padding:10px">
+        <b>Sign in to 192.168.1.1</b><br><small style="color:var(--muted)">This site asks for a username and password.</small>
+        <div class="row"><span>Username</span><span class="sp"></span><span class="btn" style="min-width:120px">admin</span></div>
+        <div class="row"><span>Password</span><span class="sp"></span><span class="btn" style="min-width:120px">••••••</span></div>
+        <div class="row"><span class="sp"></span><span class="btn">Cancel</span><span class="btn" style="background:var(--accent-dim)">Sign in</span></div>
+      </div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="browser" data-new data-rec data-id="tab-icons" data-name="Tab icons + sound (mute)">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
+  <h3>Site icons on tabs, and which tab is playing sound</h3>
+  <p>Each tab shows its site's icon, so you find tabs at a glance. A tab playing audio shows 🔊; click it to mute that tab (🔇).</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-tabs">
+        <span class="w-tab active"><span style="color:#ea4335">M</span> Inbox</span>
+        <span class="w-tab"><span style="color:#25d366">●</span> WhatsApp</span>
+        <span class="w-tab"><span style="color:#ff0000">▶</span> Music 🔊</span>
+        <span class="w-tab"><span style="color:#ff0000">▶</span> Talk 🔇</span>
+      </div>
+      <div class="w-page"><div class="ln m"></div><div class="ln s"></div></div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="browser" data-new data-rec data-id="url-suggest" data-name="Address bar suggestions">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">M</span><span class="rec">★ Recommended</span></div>
+  <h3>Address bar suggestions</h3>
+  <p>As you type, the address bar suggests your open tabs, quick-open links and saved groups (and visited pages, if Private history is built). ↑ ↓ to pick, Enter to go, or switch to the tab that's already open.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-nav"><span class="w-url" style="color:var(--text)">mai</span></div>
+      <div class="w-page" style="background:var(--bg);color:var(--text);padding:8px">
+        <div class="row"><span>✉ mail.example.com</span><span class="sp"></span><small>Switch to tab</small></div>
+        <div class="row"><span>⭐ Gmail</span><span class="sp"></span><small>Quick open</small></div>
+        <div class="row"><span>🔍 Search DuckDuckGo for "mai"</span></div>
+      </div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="browser" data-new data-id="site-zoom" data-name="Remember zoom per site">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span></div>
+  <h3>Remember zoom per site</h3>
+  <p>Zoom a site to 125 % once and it stays 125 % every time you open it, in any tab, as in Chrome. Stored encrypted with your other settings.</p>
+  <div class="visual ba">
+    <figure><figcaption>Monday</figcaption><div class="win"><div class="w-nav"><span class="w-url">docs.example.com</span><span class="btn">125%</span></div><div class="w-page"><b>Big text</b></div></div></figure>
+    <figure class="after"><figcaption>Tuesday</figcaption><div class="win"><div class="w-nav"><span class="w-url">docs.example.com</span><span class="btn">125%</span></div><div class="w-page"><b>Big text</b></div></div></figure>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="browser" data-new data-id="pip" data-name="Picture-in-picture video">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">M</span></div>
+  <h3>Picture-in-picture video</h3>
+  <p>Pop a video out into a small window that stays on top while you work in other tabs or notes. The small window is protected from screen capture too.</p>
+  <div class="visual">
+    <div class="win" style="position:relative">
+      <div class="w-page" style="min-height:110px"><div class="ln m"></div><div class="ln s"></div><div class="ln m"></div></div>
+      <div style="position:absolute;right:8px;bottom:8px;width:120px;height:68px;background:#111;border:1px solid var(--line);border-radius:6px;display:grid;place-items:center;color:#fff">▶ 2:31</div>
     </div>
   </div>
   <label class="pick"><input type="checkbox"> Build this</label>
@@ -844,7 +956,7 @@ a91ff0c3d7e25b68…
   // Built on branch feature/workspace-additions (plans in docs/superpowers/plans/).
   const BUILT = ['popup-title-leak', 'encrypt-notes', 'panic-key', 'tabs', 'bookmarks', 'adblock', 'multi-notes',
     'notes-export', 'shortcuts-find', 'rich-notes', 'restore-tabs', 'blur-unfocused', 'dark-sites', 'installer',
-    'split-notes', 'clip-to-note', 'tab-groups'];
+    'split-notes', 'clip-to-note', 'tab-groups', 'context-menu', 'browser-basics', 'drag-tabs'];
   // Being built now.
   const IN_PROGRESS = [];
   let picks = new Set();
