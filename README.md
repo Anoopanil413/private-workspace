@@ -159,6 +159,15 @@ do. In a very narrow window the panel hides until there's room.
 - **Fullscreen video** (YouTube's ⛶ button, F in most players) fills the whole screen; Esc brings the workspace back.
 - **Ctrl+click** or middle-click on a link opens it in a new tab in the background.
 
+## Reading view
+
+**📖** (left of the address bar) shows the page's article as clean text, without ads, pop-ups, menus or sidebars.
+**A− / A+** change the text size, **◐** switches light and dark (both remembered), **📝 Add selection to note** adds
+the text you selected to a note, and **Esc** or **✕** closes it. It closes by itself when you switch tabs or the page
+changes. The article is found on your PC with Mozilla Readability (the library behind Firefox's reader view, in
+`node_modules/@mozilla/readability`); nothing is sent anywhere. Links show as plain text and remote images are left
+out. Pages without an article (search results, web apps) say "No article found on this page".
+
 ## Right-click menus
 
 Right-click works like in other browsers, in a menu drawn inside the app's window (so screen capture doesn't see

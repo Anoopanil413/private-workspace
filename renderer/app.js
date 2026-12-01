@@ -161,7 +161,7 @@
     try { loadingMainFrame = !!(t && t.webview.isLoadingMainFrame()); } catch {}
     const stops = PWShortcuts.hostEscStops({
       browserShown: browserShown(),
-      overlayOpen: !!document.querySelector('.ab-pop:not([hidden]), #ctx-menu:not([hidden]), .side-notes.picker-open, dialog[open]'),
+      overlayOpen: !!document.querySelector('.ab-pop:not([hidden]), #ctx-menu:not([hidden]), .side-notes.picker-open, dialog[open], #reader:not([hidden])'),
       typing: !!(e.target.closest && e.target.closest('input, textarea, [contenteditable="true"]')),
       loadingMainFrame,
     });
@@ -633,6 +633,72 @@
     paintSuggest();
   });
   url.addEventListener('blur', closeSuggest);
+
+  // ---- reading view (renderer/reader.js): the shown page's article as clean text ----
+  const readerEl = byId('reader');
+  const readerBtn = byId('reader-btn');
+  const readerScroll = readerEl.querySelector('.reader-scroll');
+  const READER_KEY = 'reader-prefs';
+  let readerPrefs = { size: 18, theme: 'dark' };
+  try { readerPrefs = { ...readerPrefs, ...JSON.parse(localStorage.getItem(READER_KEY) || '{}') }; } catch {}
+  let readerTab = null;
+  let readerUrl = null;
+  function paintReaderPrefs() {
+    readerPrefs.size = Math.min(28, Math.max(14, Number(readerPrefs.size) || 18));
+    readerEl.style.setProperty('--reader-size', `${readerPrefs.size}px`);
+    readerEl.dataset.theme = readerPrefs.theme === 'light' ? 'light' : 'dark';
+    try { localStorage.setItem(READER_KEY, JSON.stringify(readerPrefs)); } catch {}
+  }
+  function closeReader() {
+    if (readerEl.hidden) return;
+    readerEl.hidden = true;
+    readerTab = null;
+    readerBtn.setAttribute('aria-pressed', 'false');
+    byId('reader-body').replaceChildren();
+  }
+  async function openReader() {
+    const t = tabs.active();
+    if (!t) return;
+    let html = null;
+    try { html = await t.webview.executeJavaScript('document.documentElement.outerHTML'); } catch {}
+    const article = PWReader.extract(html, t.url, {
+      Readability: window.Readability,
+      isProbablyReaderable: window.isProbablyReaderable,
+      DOMParser,
+      sanitize: (h) => PWRichText.sanitizeHtml(h),
+    });
+    if (!article) { showNotice('No article found on this page.'); return; }
+    if (tabs.active() !== t) return; // switched away while reading the page
+    byId('reader-title').textContent = article.title || t.title;
+    byId('reader-by').textContent = article.byline;
+    byId('reader-body').innerHTML = article.html; // sanitized (PWRichText.sanitizeHtml)
+    readerTab = t;
+    readerUrl = t.url;
+    paintReaderPrefs();
+    readerEl.hidden = false;
+    readerBtn.setAttribute('aria-pressed', 'true');
+    readerScroll.scrollTop = 0;
+    readerScroll.focus();
+  }
+  readerBtn.addEventListener('click', () => (readerEl.hidden ? openReader() : closeReader()));
+  byId('reader-close').addEventListener('click', closeReader);
+  byId('reader-smaller').addEventListener('click', () => { readerPrefs.size -= 2; paintReaderPrefs(); });
+  byId('reader-bigger').addEventListener('click', () => { readerPrefs.size += 2; paintReaderPrefs(); });
+  byId('reader-theme').addEventListener('click', () => { readerPrefs.theme = readerPrefs.theme === 'light' ? 'dark' : 'light'; paintReaderPrefs(); });
+  byId('reader-note').addEventListener('click', async () => {
+    const text = String(window.getSelection());
+    if (!text.trim() || !readerTab) { showNotice('Select some text in the article first.'); return; }
+    const html = PWClip.clipHtml({ text, title: readerTab.title, url: readerTab.url });
+    const shown = noteBeside();
+    const note = await notesUI.append(shown ? shown.id : null, html);
+    if (!note.ok) { showNotice(`Could not add the text to a note: ${note.error || 'unknown error'}.`, { sticky: true }); return; }
+    showNotice(`Added to "${note.title}".`, shown && shown.id === note.id ? {} : {
+      action: { label: 'Show', onClick: () => showNoteBeside(note.id) },
+    });
+  });
+  readerEl.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeReader(); } });
+  // Another tab, or the page went elsewhere: reading view closes.
+  tabs.onChange((t) => { if (readerTab && (t !== readerTab || t.url !== readerUrl)) closeReader(); });
 
   // ---- recently closed tabs and groups (memory only; renderer/tabs.js closedList) ----
   const closedBtn = byId('closed-btn');

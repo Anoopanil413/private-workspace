@@ -200,6 +200,24 @@
   .sg-row button { padding: 3px 10px; font-size: 12px; }
   .sg-save-all { margin-top: 6px; align-self: flex-start; font-size: 12px; padding: 4px 10px; }
   .sg-save-all:disabled { opacity: .5; cursor: default; }
+  /* reading view (renderer/reader.js) */
+  #reader-btn[aria-pressed="true"] { border-color: var(--focus); }
+  .reader { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column;
+            --rbg: #17171d; --rfg: #e5e7eb; --rmuted: #9ca3af; background: var(--rbg); color: var(--rfg); }
+  .reader[data-theme="light"] { --rbg: #faf7f0; --rfg: #1f2328; --rmuted: #6b7280; }
+  .reader[hidden] { display: none; }
+  .reader-bar { display: flex; gap: 6px; align-items: center; padding: 6px 12px; background: var(--bar); border-bottom: 1px solid var(--line); flex: none; }
+  .reader-bar .spacer { flex: 1; }
+  .reader-bar button { padding: 3px 10px; font-size: 13px; }
+  .reader-scroll { flex: 1; overflow-y: auto; outline: none; }
+  .reader-article { max-width: 720px; margin: 0 auto; padding: 28px 24px 80px; font: var(--reader-size, 18px)/1.7 Georgia, 'Times New Roman', serif; }
+  .reader-article h1 { font-size: 1.6em; line-height: 1.25; margin: 0 0 .3em; }
+  .reader-by { color: var(--rmuted); margin: 0 0 1.4em; font-size: .85em; }
+  .reader-by:empty { display: none; }
+  .reader-article blockquote { border-left: 3px solid var(--rmuted); margin-left: 0; padding-left: 1em; color: var(--rmuted); }
+  .reader-article pre { white-space: pre-wrap; font-size: .85em; }
+  body.page-fullscreen .reader { display: none !important; }
+
   /* recently closed (renderer/app.js) */
   .closed-pop { left: 172px; right: auto; min-width: 320px; max-width: 440px; max-height: 70vh; overflow-y: auto; }
   .cl-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: transparent;
@@ -322,6 +340,7 @@
       <div id="groups-pop" class="ab-pop groups-pop" role="dialog" aria-label="Saved tab groups" hidden></div>
       <button id="closed-btn" title="Recently closed tabs and groups (Ctrl+Shift+T reopens the newest)" aria-haspopup="true" aria-expanded="false">↺</button>
       <div id="closed-pop" class="ab-pop closed-pop" role="dialog" aria-label="Recently closed" hidden></div>
+      <button id="reader-btn" title="Reading view: just the article" aria-pressed="false">📖</button>
       <input id="url" placeholder="Search or enter address" spellcheck="false" autocomplete="off" aria-autocomplete="list" aria-controls="suggest">
       <div id="suggest" class="suggest" role="listbox" aria-label="Suggestions" hidden></div>
       <button id="ab-badge" class="ab-badge" aria-haspopup="true" aria-expanded="false">🛡 <span id="ab-count">0</span></button>
@@ -335,6 +354,19 @@
     </div>
     <div class="browser-area" id="browser-area">
     <div class="webviews" id="webviews">
+      <div class="reader" id="reader" role="region" aria-label="Reading view" hidden>
+        <div class="reader-bar">
+          <button id="reader-smaller" title="Smaller text">A−</button>
+          <button id="reader-bigger" title="Bigger text">A+</button>
+          <button id="reader-theme" title="Light or dark">◐</button>
+          <button id="reader-note" title="Add the selected text to a note">📝 Add selection to note</button>
+          <span class="spacer"></span>
+          <button id="reader-close" title="Close reading view (Esc)">✕</button>
+        </div>
+        <div class="reader-scroll" tabindex="-1">
+          <article class="reader-article"><h1 id="reader-title"></h1><p class="reader-by" id="reader-by"></p><div id="reader-body"></div></article>
+        </div>
+      </div>
       <div class="crash" id="crash" role="alert" hidden>
         <b>This page crashed.</b>
         <span>Its tab stopped working. Reloading usually brings it back.</span>
@@ -442,6 +474,9 @@
 <script src="renderer/side-notes.js"></script>
 <script src="renderer/fullscreen.js"></script>
 <script src="renderer/clip.js"></script>
+<script src="node_modules/@mozilla/readability/Readability.js"></script>
+<script src="node_modules/@mozilla/readability/Readability-readerable.js"></script>
+<script src="renderer/reader.js"></script>
 <script src="renderer/context-menu.js"></script>
 <script src="renderer/app.js"></script>
 </body>
