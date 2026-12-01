@@ -1,4 +1,5 @@
 const test = require('node:test');
+const { MAX_BODY: STORE_MAX_BODY } = require('../lib/notes-store');
 const assert = require('node:assert/strict');
 const {
   migrateLegacy, makeId, noteTitle, filterNotes, createNote, sortByUpdated, formatWhen,
@@ -67,4 +68,8 @@ test('noteTitle and filterNotes use the text of html notes, not the tags', () =>
   assert.equal(noteTitle(html), 'Interview prep');
   assert.deepEqual(filterNotes([html], 'strong'), []);
   assert.deepEqual(filterNotes([html], 'interview prep').map((n) => n.id), ['h']);
+});
+
+test('the page and the store agree on the largest note', () => {
+  assert.equal(require('../renderer/notes-model').MAX_BODY, STORE_MAX_BODY);
 });

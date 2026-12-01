@@ -88,17 +88,20 @@ The usual browser keys work, also while you're typing inside a web page:
 | Ctrl+R, F5 / Ctrl+Shift+R, Ctrl+F5 | Reload / reload without the cache |
 | Alt+← / Alt+→, mouse back/forward buttons | Back / forward |
 | Ctrl+F, then Enter / Shift+Enter, F3 / Shift+F3 | Find in page, next / previous match |
-| Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / reset |
-| Ctrl+D | Add the page to quick open |
+| Ctrl+= / Ctrl+- / Ctrl+0, Ctrl + mouse wheel | Zoom in / out / reset (remembered per site, also after a restart; stored encrypted in `zoom-sites.enc`) |
+| Ctrl+D | Add the page to quick open (its links open in a new tab, or in the tab you're on if that one is blank) |
 | Ctrl+Shift+N | Notes beside the page (open / close) |
 
 The address bar opens sites (`example.com`), local addresses (`localhost:3000`, `192.168.1.10`) and searches
-DuckDuckGo for anything else. On the Notes screen only Ctrl+T and Ctrl+Shift+N work (both switch to the browser), so the notes
+DuckDuckGo for anything else. While you type it suggests your open tabs ("Switch to tab"), quick-open links and saved
+groups (↑ ↓ to choose, Enter to go, Esc to close the list). Suggestions come only from what's in the app; nothing
+you type is sent anywhere until you press Enter. On the Notes screen only Ctrl+T and Ctrl+Shift+N work (both switch to the browser), so the notes
 editor keeps its own keys.
 
 ## Tab groups
 
-Right-click a tab:
+Right-click a tab for **Reload**, **Duplicate** (a copy right after it, in its group), **Mute tab / Unmute tab**,
+**Close tab**, **Close other tabs** and **Close tabs to the right**, plus the group items:
 
 - **Add to new group**: you can type the group's name straight away (Enter keeps it, Esc keeps the default
   `Group N`).
@@ -108,9 +111,17 @@ Right-click a tab:
 A group shows as a coloured chip in front of its tabs. Click the chip to collapse the group into the chip
 (it shows how many tabs it has), and click again to expand it. Right-click the chip to **Rename**, change its
 **Colour** (8 colours), **Collapse / Expand**, **Ungroup** (its tabs stay open) or **Close group** (Ctrl+Shift+T
-reopens its tabs one by one). A group's tabs always sit together. Ctrl+Tab and Ctrl+1 … 9 skip the tabs of a
+reopens the whole group). A group's tabs always sit together. Ctrl+Tab and Ctrl+1 … 9 skip the tabs of a
 collapsed group; opening one of them expands the group. Groups, their names, colours and collapsed state come back
 with your tabs after a restart (stored encrypted with the session).
+
+**Recently closed:** **↺** (next to 🗂) lists the tabs and whole groups you closed this session, newest first;
+click one to reopen it (a group comes back as a group, with its name and colour). The list is kept in memory only
+and is empty after a restart. Ctrl+Shift+T reopens the newest one.
+
+**Dragging:** drag a tab to move it. Drop it between two tabs of a group to put it in that group, on a group's
+chip to add it to that group, or outside a group (next to it, or among other tabs) to take it out. Drag a chip to move
+the whole group. A line (or an outline on the chip) shows where it will land.
 
 ### Saved groups
 
@@ -133,6 +144,52 @@ of the panel to pick or search another note; **＋** starts a new one. Drag the 
 The app remembers whether it was open and its width. It's the same note as on the Notes screen: while you type
 in it, the formatting keys below work, and browser keys the editor doesn't use (Ctrl+T, Ctrl+W, Ctrl+L …) still
 do. In a very narrow window the panel hides until there's room.
+
+## Loading, crashes and the tab bar
+
+- **While a page loads**, its tab shows a spinner and ⟳ turns into **✕** (Stop). **Esc** stops it too, from the page
+  or the app (once a page has loaded, Esc goes to the page as usual, for its dialogs and video players).
+- **← →** are greyed out when there's nowhere to go back or forward to.
+- **A crashed page** shows "This page crashed" with **Reload**, and its tab gets 💥.
+- **With many tabs**, the tab you switch to is scrolled into view in the tab bar.
+- **Site icons** show on tabs. They're fetched through the page's own session (small bitmap icons only, never SVG)
+  and never saved to disk.
+- **A tab playing sound** shows 🔊; click it to mute that tab (🔇, click again to unmute). A muted tab stays muted
+  when it goes to another page.
+- **Fullscreen video** (YouTube's ⛶ button, F in most players) fills the whole screen; Esc brings the workspace back.
+- **Ctrl+click** or middle-click on a link opens it in a new tab in the background.
+
+## Camera and microphone (video calls)
+
+The first time a site wants your camera or microphone (Meet, Teams, Zoom on the web …), a bar above the page asks:
+**Block**, **Allow once** (until that tab leaves the site) or **Always for this site**. A tab shows 🎥 / 🎙 while it
+uses them. On a site you allowed, **🎥** next to the address bar shows that it's allowed, with **Block from now on**
+and the list of all sites you allowed (**Remove** takes one back). Screen sharing by sites stays off: Windows' picker
+for it can't be hidden from capture, and so does a site's request to capture the whole screen or the PC's sound,
+even on a site you allowed. An embedded frame from another site counts as that other site (it asks for itself).
+
+## Reading view
+
+**📖** (left of the address bar) shows the page's article as clean text, without ads, pop-ups, menus or sidebars.
+**A− / A+** change the text size, **◐** switches light and dark (both remembered), **📝 Add selection to note** adds
+the text you selected to a note, and **Esc** or **✕** closes it. It closes by itself when you switch tabs or the page
+changes. The article is found on your PC with Mozilla Readability (the library behind Firefox's reader view, in
+`node_modules/@mozilla/readability`); nothing is sent anywhere. Links show as plain text and remote images are left
+out. Pages without an article (search results, web apps) say "No article found on this page".
+
+## Right-click menus
+
+Right-click works like in other browsers, in a menu drawn inside the app's window (so screen capture doesn't see
+it either):
+
+| Where | Menu |
+|---|---|
+| A text box | Undo, Redo, Cut, Copy, Paste, Paste as plain text, Select all (greyed out when the box doesn't allow it, for example Copy in a password field). On a misspelled word, the spelling suggestions come first. |
+| A link | Open link in new tab (in the background), Copy link address |
+| An image | Open image in new tab, Copy image, Copy image address, Save image (to `Downloads\Private Workspace`) |
+| A video | Picture in picture (or Leave picture in picture), Copy video address |
+| Selected text | Copy, and Add to note (below) |
+| Anywhere else on a page | Back, Forward, Reload |
 
 ## Send selected text to a note
 
@@ -162,7 +219,13 @@ Notes are rich text: formatting shows as you type. Use the toolbar above the not
 | Ctrl+Shift+V | Paste as plain text |
 
 Pasting from web pages, Word or Google Docs keeps bold, italic, underline, strikethrough, lists and headings;
-fonts, colours, images, links and scripts are removed. Notes written in Markdown by older versions are converted
+fonts, colours, links and scripts are removed.
+
+**Images:** paste or drop a picture or screenshot into a note, or right-click an image on a page → **Add image to
+note**. Images are shrunk (longest side 1600 px, WebP; at most 3 MB each) and stored inside the note, so they're
+encrypted with it and go into `.pwnotes` exports; a `.txt` export shows `[image]`. A note can hold up to 15 MB;
+past that the app says so instead of adding more (start a new note). Imports take files up to 200 MB. Images from the web are never
+linked, only copied in (remote image addresses and SVGs are always removed). Notes written in Markdown by older versions are converted
 to formatted notes the first time they open.
 
 ## How it's protected
@@ -216,7 +279,8 @@ file picker, which is also hidden.
 | `window.print()` | The Windows print dialog belongs to `explorer.exe` and can't be protected, so the page is saved as a PDF to `Downloads\Private Workspace` instead | No dialog opens |
 | Links that open another app (`mailto:`, `whatsapp:` …) | Blocked, with a notice | — |
 | Downloads | Saved straight to `Downloads\Private Workspace`, no Save dialog | — |
-| Notifications, camera, microphone, location | Denied (notifications would appear outside the window) | — |
+| Notifications, location, screen sharing by sites | Denied (notifications would appear outside the window; the screen-share picker can't be protected) | — |
+| Camera and microphone | Never without asking: the app's own bar asks (Block / Allow once / Always for this site). "Allow once" ends when the tab leaves the site; "Always" is stored encrypted in `site-perms.enc`; Block isn't remembered. 🎥 🎙 show on a tab while it uses them | Unit-tested (`site-perms`); fake-device smoke test |
 | Exporting / importing notes | Export writes straight to `Downloads\Private Workspace` (no Save dialog): **encrypted** `.pwnotes` (your password, scrypt + AES-256-GCM; opens on any PC) or plain `.txt` (formatting removed; checklists as `[x]` / `[ ]`). Import uses the app's own Open dialog and adds notes without duplicating ones you have: `.pwnotes` keeps all formatting, `.md` files are converted to formatted notes, other text files come in as plain lines | Unit-tested (`notes-export`) |
 | Bright pages lighting up the room | **Dark mode for websites** (🌙 button next to the address bar), per site: *Normal (as Windows)*, *Site's dark theme* (asks the site for its own dark design), or *Force dark* (darkens any page). "Use for all sites" sets the default. Choices are stored encrypted | Unit-tested (`dark-mode`); brightness measured on real pages |
 | People looking at your screen | **Blur when away** (on by default, ◐ button in the top bar): while another app is in front, everything in the workspace, web pages included, is blurred, and it clears when you click back in | Unit-tested (`blur`); blur measured on a real capture |
@@ -224,6 +288,7 @@ file picker, which is also hidden.
 | Links that open a new tab (`target=_blank`, Ctrl+click) | Open as a tab inside the workspace. `window.open()` with a size (sign-in pop-ups) still gets a protected pop-up window, so logins keep working | Unit-tested (`routeWindowOpen`) |
 | Ads and trackers | Requests to known ad/tracking servers are blocked (Ghostery's prebuilt EasyList + EasyPrivacy lists, downloaded on first launch and refreshed weekly). The 🛡 badge shows the count; switch it off per site | Unit-tested (`adblock`) |
 | Window titles in the taskbar and Alt+Tab | Every window, including pages' pop-ups, keeps the title "Private Workspace" | Unit-tested (`lockTitle`) |
+| Picture-in-picture video | The small floating video window is created by this process, so `native-guard.js` protects it like the other windows. Picture-in-picture is only offered while that protection runs. The panic key hides it (natively, so a hung page or a video inside a frame can't keep it on screen) and brings it back with the rest | Windows reports it protected; hidden by the panic key (smoke test) |
 | Someone walks up / you need it gone now | Panic key **Ctrl+Shift+H** hides every window (also from the taskbar and Alt+Tab), from any app; press again to restore. Launching the app again also brings it back (only one copy ever runs, so two copies can't overwrite each other's notes) | Unit-tested (`createPanic`) |
 
 ## Limits

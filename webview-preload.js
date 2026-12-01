@@ -36,10 +36,53 @@ contextBridge.executeInMainWorld({
         return orig.call(this);
       };
     }
+    // Camera / microphone in use: count the live tracks this page got, and tell the
+    // preload (by event name, which crosses worlds) so the tab can show 🎥 🎙.
+    const md = navigator.mediaDevices;
+    if (md && typeof md.getUserMedia === 'function') {
+      const getUserMedia = md.getUserMedia.bind(md);
+      const live = new Set();
+      const report = () => {
+        let video = false;
+        let audio = false;
+        for (const t of live) {
+          if (t.readyState !== 'live') { live.delete(t); continue; }
+          if (t.kind === 'video') video = true; else audio = true;
+        }
+        window.dispatchEvent(new Event(`__workspace-media-${video ? 1 : 0}${audio ? 1 : 0}`));
+      };
+      md.getUserMedia = function (constraints) {
+        return getUserMedia(constraints).then((stream) => {
+          for (const t of stream.getTracks()) {
+            live.add(t);
+            t.addEventListener('ended', report);
+            const stop = t.stop.bind(t);
+            t.stop = () => { stop(); report(); };
+          }
+          report();
+          return stream;
+        });
+      };
+    }
   },
 });
 
 window.addEventListener('__workspace-print', () => ipcRenderer.invoke('workspace-print'));
+for (const v of [0, 1]) {
+  for (const a of [0, 1]) {
+    window.addEventListener(`__workspace-media-${v}${a}`, () => ipcRenderer.send('media:live', { video: !!v, audio: !!a }));
+  }
+}
+
+// Ctrl + mouse wheel zooms the page (Electron itself doesn't). Measured here because only
+// the page sees how far the wheel moved. Real input only, and not when the page uses
+// Ctrl+wheel itself (maps cancel it); checked after the page's own handlers have run.
+window.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey || !e.isTrusted) return;
+  const lines = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1; // lines / pages to pixels
+  const deltaY = e.deltaY * lines;
+  setTimeout(() => { if (!e.defaultPrevented) ipcRenderer.send('page:zoom-wheel', deltaY); }, 0);
+}, { passive: true });
 
 let picking = false;
 

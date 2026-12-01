@@ -16,9 +16,15 @@
   // Removed together with everything inside them.
   const DROP = new Set([
     'script', 'style', 'template', 'iframe', 'frame', 'frameset', 'object', 'embed', 'svg', 'math',
-    'img', 'picture', 'video', 'audio', 'canvas', 'head', 'title', 'meta', 'link', 'noscript',
+    'picture', 'video', 'audio', 'canvas', 'head', 'title', 'meta', 'link', 'noscript',
     'input', 'button', 'select', 'option', 'textarea',
   ]);
+
+  // Images: only bitmap images carried in the note itself (data: URLs). Never SVG (it can
+  // hold script) and never a remote address (that would load something from the web).
+  const SAFE_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+  const isSafeImageSrc = (src) => typeof src === 'string' && SAFE_IMAGE.test(src);
+  const ALT_MAX = 200;
 
   // Bold/italic/underline/strike expressed as inline CSS (the style itself is never kept).
   function styleFormatting(el) {
@@ -58,6 +64,17 @@
         if (node.nodeType !== 1) continue;
         let tag = node.localName;
         if (DROP.has(tag)) continue;
+        if (tag === 'img') {
+          const src = node.getAttribute('src');
+          if (isSafeImageSrc(src)) {
+            const img = doc.createElement('img');
+            img.setAttribute('src', src);
+            const alt = node.getAttribute('alt');
+            if (alt) img.setAttribute('alt', alt.slice(0, ALT_MAX));
+            to.append(img);
+          }
+          continue;
+        }
         const fmt = styleFormatting(node);
         // Google Docs wraps pastes in <b style="font-weight:normal">: not bold.
         if ((tag === 'b' || tag === 'strong') && fmt.notBold) tag = 'span';
@@ -115,6 +132,7 @@
       const tag = m[2].toLowerCase();
       const attrs = m[3];
       if (tag === 'br') { lines.push(line); line = ''; continue; }
+      if (tag === 'img') { line += '[image]'; continue; }
       if (!BLOCKS.has(tag)) continue;
       flush();
       if (closing) {
@@ -152,5 +170,5 @@
     };
   }
 
-  return { sanitizeHtml, htmlToText, textToHtml, toRichNotes };
+  return { sanitizeHtml, isSafeImageSrc, htmlToText, textToHtml, toRichNotes };
 });

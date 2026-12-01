@@ -98,3 +98,35 @@ test('line-break whitespace between blocks (pasted HTML formatting) is dropped; 
 test('a line break between two inline words becomes a space, not nothing', () => {
   assert.equal(clean('<p><b>a</b>\n<i>b</i></p>'), '<p><b>a</b> <i>b</i></p>');
 });
+
+// ---- images in notes ----
+const { isSafeImageSrc } = require('../renderer/rich-text');
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('isSafeImageSrc: bitmap data: images only', () => {
+  assert.equal(isSafeImageSrc(PNG), true);
+  assert.equal(isSafeImageSrc('data:image/webp;base64,UklGRg=='), true);
+  assert.equal(isSafeImageSrc('data:image/jpeg;base64,/9j/4AAQ'), true);
+  assert.equal(isSafeImageSrc('data:image/svg+xml;base64,PHN2Zz4='), false);
+  assert.equal(isSafeImageSrc('https://x.test/a.png'), false);
+  assert.equal(isSafeImageSrc('javascript:alert(1)'), false);
+  assert.equal(isSafeImageSrc('data:image/png;base64,AA" onerror="x'), false);
+  assert.equal(isSafeImageSrc('data:text/html;base64,PGI+'), false);
+});
+
+test('sanitizeHtml keeps a data: image with its alt text, and nothing else on the tag', () => {
+  assert.equal(
+    sanitizeHtml(`<p><img src="${PNG}" alt="a cat" onerror="alert(1)" style="width:9px" width="99" class="x"></p>`, doc),
+    `<p><img src="${PNG}" alt="a cat"></p>`,
+  );
+});
+
+test('sanitizeHtml drops remote, SVG and script images entirely', () => {
+  assert.equal(sanitizeHtml('<p>a<img src="https://x.test/y.png">b</p>', doc), '<p>ab</p>');
+  assert.equal(sanitizeHtml('<p><img src="data:image/svg+xml;base64,PHN2Zz4="></p>', doc), '<p></p>');
+  assert.equal(sanitizeHtml('<p><img src="javascript:alert(1)"><img></p>', doc), '<p></p>');
+});
+
+test('htmlToText shows an image as [image]', () => {
+  assert.equal(htmlToText(`<p>Kitchen:</p><p><img src="${PNG}" alt="x"></p><p>done</p>`), ['Kitchen:', '[image]', 'done'].join(String.fromCharCode(10)));
+});

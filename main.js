@@ -1,7 +1,7 @@
 // Private Workspace — windows whose contents are excluded from screen capture.
 // setContentProtection(true) calls SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE),
 // so screenshots, screen-share and tracker captures do not see these windows.
-const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, safeStorage, session, webContents } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, safeStorage, session, webContents } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -32,13 +32,25 @@ const { createUpdater } = require('./lib/updater');
 const notesExport = require('./lib/notes-export');
 const { routeWindowOpen } = require('./lib/window-routing');
 const { createAdblock } = require('./lib/adblock');
-const { matchShortcut } = require('./renderer/shortcuts');
+const { matchShortcut, shouldStopOnEsc, zoomActionForWheel, createZoomAccumulator } = require('./renderer/shortcuts');
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
+const { readCapped } = require('./lib/fetch-capped');
+const { validatePerms, emptyPerms, permFor, setPerm, mediaKinds, requestHost, mediaVerdict, hostOf: permHostOf } = require('./lib/site-perms');
+const { validateZoomPrefs, emptyZoomPrefs, zoomFor, setSiteZoom, hostOf: zoomHostOf } = require('./lib/site-zoom');
+const { faviconOk, faviconCandidates, FAVICON_MAX } = require('./renderer/tab-media');
 
 // Global shortcut that hides (and restores) every window of the app, even when
 // another app has focus.
 const PANIC_ACCELERATOR = 'CommandOrControl+Shift+H';
-const panic = createPanic(() => BrowserWindow.getAllWindows());
+// Windows that aren't the app's own (a video's picture-in-picture, a page's dialog) are
+// hidden natively by the panic key, kept hidden while it's active (also ones that show
+// themselves meanwhile), and brought back with the rest. Native, so a hung page or a
+// video inside a frame can't keep its window on screen.
+const EXIT_PIP = 'document.pictureInPictureElement ? document.exitPictureInPicture().then(() => 1, () => 0) : 0';
+const panic = createPanic(() => BrowserWindow.getAllWindows(), {
+  onHide: () => nativeGuard.hideStrayWindows(BrowserWindow.getAllWindows().map((w) => w.getNativeWindowHandle())),
+  onShow: () => nativeGuard.showStrayWindows(),
+});
 
 const PARTITION = 'persist:private';
 const WEB_URL = /^https?:\/\//i;
@@ -116,7 +128,13 @@ app.on('web-contents-created', (_e, contents) => {
   if (type === 'webview' || (type === 'window' && contents !== mainWin?.webContents)) {
     guardPageWindows(contents);
     forwardBrowserShortcuts(contents, type);
-    if (type === 'webview') tellScrolls(contents);
+    if (type === 'webview') {
+      tellScrolls(contents);
+      watchTabMedia(contents);
+      watchTabPerms(contents);
+      // Each new page opens at its site's remembered zoom (100 % when none).
+      contents.on('did-navigate', (_event, url) => applySiteZoom(contents, url));
+    }
     // Dark mode for websites: each new page gets its site's setting.
     contents.on('did-start-navigation', (details, url, isInPlace, isMainFrame) => {
       if ((details?.isMainFrame ?? isMainFrame) && !(details?.isSameDocument ?? isInPlace)) applyDark(contents, details?.url ?? url);
@@ -148,11 +166,69 @@ function tellScrolls(contents) {
   });
 }
 
+// Site icon and sound for the tab bar. The icon is fetched through the page's own session
+// (its partition, cookies, ad blocking) and handed to the host page as a data: URL, so
+// the host page never contacts sites itself. Small bitmaps only (renderer/tab-media.js).
+const FAVICON_TIMEOUT_MS = 5000;
+async function faviconDataUrl(contents, url) {
+  const dataUrl = /^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(url);
+  if (dataUrl) {
+    const size = Buffer.byteLength(dataUrl[2], 'base64');
+    return faviconOk({ contentType: dataUrl[1], size }) ? url : null;
+  }
+  if (!WEB_URL.test(url)) return null;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), FAVICON_TIMEOUT_MS);
+  try {
+    // No cookies (the icon needs none) and no disk cache (icons are never stored).
+    const res = await contents.session.fetch(url, { signal: stop.signal, credentials: 'omit', cache: 'no-store' });
+    if (!res.ok) return null;
+    const type = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const bytes = await readCapped(res, FAVICON_MAX);
+    if (!bytes || !faviconOk({ contentType: type, size: bytes.length })) return null;
+    return `data:${type};base64,${bytes.toString('base64')}`;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function watchTabMedia(contents) {
+  const tell = (channel, data) => {
+    if (mainWin && !mainWin.isDestroyed() && !contents.isDestroyed()) mainWin.webContents.send(channel, { webContentsId: contents.id, ...data });
+  };
+  let latest = 0;
+  // A new page: an icon still being fetched for the old one is dropped.
+  contents.on('did-start-navigation', (details, _url, isInPlace, isMainFrame) => {
+    if ((details?.isMainFrame ?? isMainFrame) && !(details?.isSameDocument ?? isInPlace)) latest++;
+  });
+  contents.on('page-favicon-updated', async (_event, favicons) => {
+    const seq = ++latest;
+    const started = Date.now();
+    let dataUrl = null;
+    // The page's icons in its order, skipping SVGs; the first usable one wins.
+    for (const url of faviconCandidates(favicons)) {
+      if (seq !== latest || Date.now() - started > FAVICON_TIMEOUT_MS) break;
+      try { dataUrl = await faviconDataUrl(contents, url); } catch { dataUrl = null; }
+      if (dataUrl) break;
+    }
+    if (seq === latest) tell('tab:favicon', { dataUrl });
+  });
+  contents.on('audio-state-changed', (event) => {
+    const audible = typeof event?.audible === 'boolean' ? event.audible : contents.isCurrentlyAudible();
+    tell('tab:audio', { audible });
+  });
+}
+
 function forwardBrowserShortcuts(contents, type) {
   contents.on('before-input-event', (event, input) => {
     // The main window's own page is created before mainWin is set, so it can land
     // here too: its keys are handled by the host page, never by this handler.
     if (contents === mainWin?.webContents) return;
+    // Only a loading page stops, not a loaded one whose ad frames reload (Esc is theirs).
+    if (type === 'webview' && shouldStopOnEsc(input, contents.isLoadingMainFrame())) {
+      event.preventDefault();
+      contents.stop();
+      return;
+    }
     const action = matchShortcut(input);
     if (!action) return;
     if (type === 'webview') {
@@ -198,6 +274,24 @@ function resetBlocked(id) {
 // Choices are per site and reveal browsing, so they're stored encrypted.
 let darkPrefs = emptyDarkPrefs();
 let darkStore = null; // created once the app is ready (safeStorage needs that)
+// Zoom per site (lib/site-zoom.js), encrypted like the dark-mode choices.
+let zoomStore = null;
+let zoomPrefs = emptyZoomPrefs();
+const appTabs = () => webContents.getAllWebContents()
+  .filter((c) => !c.isDestroyed() && c.getType() === 'webview' && mainWin && c.hostWebContents === mainWin.webContents);
+function applySiteZoom(contents, url) {
+  if (!contents.isDestroyed()) contents.setZoomFactor(zoomFor(zoomPrefs, url)); // 100 % for non-web pages
+}
+ipcMain.handle('zoom:set', async (event, { url, factor } = {}) => {
+  if (event.sender !== mainWin?.webContents || !zoomStore) return false;
+  const next = setSiteZoom(zoomPrefs, String(url), Number(factor));
+  if (next === zoomPrefs) return false;
+  zoomPrefs = next;
+  // Other open tabs on the same site follow, as in Chrome.
+  const host = zoomHostOf(String(url));
+  for (const c of appTabs()) if (zoomHostOf(c.getURL()) === host) applySiteZoom(c, c.getURL());
+  try { await zoomStore.save(zoomPrefs); return true; } catch { return false; }
+});
 
 // Send the DevTools-protocol commands for this page's mode. Fails quietly if another
 // debugger is attached or the page is gone.
@@ -268,10 +362,133 @@ function notifyWhenReady(message) {
   else notifyHost(message);
 }
 
+// ---- camera and microphone, per site (lib/site-perms.js) ----
+// A site's request waits for an answer in the app's own bar (renderer/app.js): Block,
+// Allow once (this tab, until it leaves the site) or Always (stored encrypted).
+// Only real camera/microphone requests are ever asked about: screen and system-audio
+// capture (which Electron reports as 'media' with no types) and display-capture are
+// refused outright, also for allowed sites. The site is the frame's own origin, never
+// the tab's, so an embedded frame can't borrow the page's permission.
+let permStore = null;
+let permPrefs = emptyPerms();
+const allowedOnce = new Map(); // webContents id -> Set of hosts allowed once in that tab
+const pendingPerms = new Map(); // request id -> { callbacks: [fn], wcId, host }
+let permSeq = 0;
+const isAppTab = (wc) => !!wc && !wc.isDestroyed() && wc.getType() === 'webview' && !!mainWin && wc.hostWebContents === mainWin.webContents;
+function mediaAllowed(wc, host) {
+  return !!host && (permFor(permPrefs, host) === 'allow' || !!(wc && allowedOnce.get(wc.id)?.has(host)));
+}
+function settlePending(match, granted) {
+  for (const [id, p] of pendingPerms) {
+    if (!match(p)) continue;
+    pendingPerms.delete(id);
+    for (const cb of p.callbacks) cb(granted);
+    if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('perm:cancel', { id });
+  }
+}
+// Camera / microphone live in a tab, per frame (webview-preload.js reports them); the
+// tab shows 🎥 🎙 while any frame has a live track.
+const mediaLive = new Map(); // webContents id -> Map(frame key -> { video, audio })
+function tellMedia(contents) {
+  if (!mainWin || mainWin.isDestroyed() || contents.isDestroyed()) return;
+  let video = false;
+  let audio = false;
+  for (const s of (mediaLive.get(contents.id) || new Map()).values()) { video = video || s.video; audio = audio || s.audio; }
+  mainWin.webContents.send('tab:media', { webContentsId: contents.id, video, audio });
+}
+// A tab that loads a new page refuses its open questions; leaving the site (or closing)
+// also ends "Allow once"; live camera/mic marks are reset with the page that had them.
+function watchTabPerms(contents) {
+  contents.on('did-navigate', (_event, url) => {
+    const host = permHostOf(url);
+    const once = allowedOnce.get(contents.id);
+    if (once && !once.has(host)) allowedOnce.delete(contents.id);
+    settlePending((p) => p.wcId === contents.id, false);
+    mediaLive.delete(contents.id);
+    tellMedia(contents);
+  });
+  contents.on('did-frame-navigate', (_event, _url, _code, _status, isMainFrame, processId, routingId) => {
+    if (isMainFrame) return;
+    mediaLive.get(contents.id)?.delete(`${processId}:${routingId}`);
+    tellMedia(contents);
+  });
+  contents.on('render-process-gone', () => { mediaLive.delete(contents.id); tellMedia(contents); });
+  contents.once('destroyed', () => {
+    allowedOnce.delete(contents.id);
+    mediaLive.delete(contents.id);
+    settlePending((p) => p.wcId === contents.id, false);
+  });
+}
+function askForMedia(wc, permission, callback, details) {
+  if (ALLOWED_PERMISSIONS.has(permission)) { callback(true); return; }
+  if (permission !== 'media' || !isAppTab(wc)) { callback(false); return; }
+  const kinds = mediaKinds(details);
+  const host = requestHost(details);
+  const verdict = mediaVerdict({ kinds, host, allowed: mediaAllowed(wc, host) });
+  if (verdict !== 'ask') { callback(verdict === 'allow'); return; }
+  // One question per tab and site: repeated requests wait for the same answer.
+  for (const p of pendingPerms.values()) {
+    if (p.wcId === wc.id && p.host === host) { p.callbacks.push(callback); return; }
+  }
+  const id = ++permSeq;
+  pendingPerms.set(id, { callbacks: [callback], wcId: wc.id, host });
+  mainWin.webContents.send('perm:ask', { id, webContentsId: wc.id, host, kinds });
+}
+ipcMain.handle('perm:answer', async (event, { id, choice } = {}) => {
+  if (event.sender !== mainWin?.webContents) return false;
+  const p = pendingPerms.get(id);
+  if (!p) return false;
+  pendingPerms.delete(id);
+  const granted = choice === 'always' || choice === 'once';
+  if (choice === 'always' && permStore) {
+    permPrefs = setPerm(permPrefs, p.host, 'allow');
+    permStore.save(permPrefs).catch(() => {});
+  } else if (choice === 'once') {
+    if (!allowedOnce.has(p.wcId)) allowedOnce.set(p.wcId, new Set());
+    allowedOnce.get(p.wcId).add(p.host);
+  }
+  for (const cb of p.callbacks) cb(granted);
+  return true;
+});
+ipcMain.handle('perm:state', (event, url) => {
+  if (event.sender !== mainWin?.webContents) return null;
+  const host = permHostOf(String(url));
+  return { host, always: permFor(permPrefs, host) === 'allow', sites: Object.keys(permPrefs.sites).sort() };
+});
+ipcMain.handle('perm:revoke', async (event, host) => {
+  if (event.sender !== mainWin?.webContents || typeof host !== 'string') return false;
+  permPrefs = setPerm(permPrefs, host, null);
+  for (const hosts of allowedOnce.values()) hosts.delete(host);
+  try { await permStore?.save(permPrefs); return true; } catch { return false; }
+});
+ipcMain.on('media:live', (event, { video, audio } = {}) => {
+  const contents = event.sender;
+  if (!isAppTab(contents)) return;
+  const frame = event.senderFrame;
+  const key = frame ? `${frame.processId}:${frame.routingId}` : 'main';
+  if (!mediaLive.has(contents.id)) mediaLive.set(contents.id, new Map());
+  if (video || audio) mediaLive.get(contents.id).set(key, { video: !!video, audio: !!audio });
+  else mediaLive.get(contents.id).delete(key);
+  tellMedia(contents);
+});
+
 function setupSession() {
   const ses = session.fromPartition(PARTITION);
-  ses.setPermissionRequestHandler((_wc, permission, callback) => callback(ALLOWED_PERMISSIONS.has(permission)));
-  ses.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
+  ses.setPermissionRequestHandler(askForMedia);
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => {
+    if (ALLOWED_PERMISSIONS.has(permission)) return true;
+    if (permission !== 'media' || !isAppTab(wc)) return false;
+    // Only camera or microphone checks, for the asking frame's own site.
+    if (details && details.mediaType && details.mediaType !== 'video' && details.mediaType !== 'audio') return false;
+    return mediaAllowed(wc, permHostOf(origin) || requestHost(details));
+  });
+  permStore = createSecureStore({
+    file: path.join(app.getPath('userData'), 'site-perms.enc'),
+    cipher: dpapi,
+    validate: validatePerms,
+    empty: emptyPerms,
+  });
+  permStore.load().then((prefs) => { permPrefs = prefs; });
   ses.setDevicePermissionHandler(() => false);
 
   // Save downloads straight to a folder instead of showing a native Save dialog.
@@ -292,6 +509,13 @@ function setupSession() {
     empty: emptyDarkPrefs,
   });
   darkStore.load().then((prefs) => { darkPrefs = prefs; applyDarkAll(); });
+  zoomStore = createSecureStore({
+    file: path.join(app.getPath('userData'), 'zoom-sites.enc'),
+    cipher: dpapi,
+    validate: validateZoomPrefs,
+    empty: emptyZoomPrefs,
+  });
+  zoomStore.load().then((prefs) => { zoomPrefs = prefs; for (const c of appTabs()) applySiteZoom(c, c.getURL()); });
 
   adblock.start(ses, onBlocked).then((running) => {
     if (!running) notifyWhenReady('Ad blocking is off: the block list could not be downloaded. Pages still load normally.');
@@ -379,6 +603,152 @@ ipcMain.handle('session:save', async (event, session) => {
   }
 });
 
+// Ctrl + mouse wheel in a page (webview-preload.js sends how far): one zoom step per
+// 100 px of wheel, through the same action as Ctrl+= / Ctrl+-. Only from the app's tabs.
+const zoomWheels = new WeakMap();
+ipcMain.on('page:zoom-wheel', (event, deltaY) => {
+  const page = event.sender;
+  if (!mainWin || mainWin.isDestroyed() || page.getType() !== 'webview' || page.hostWebContents !== mainWin.webContents) return;
+  const action = zoomActionForWheel(deltaY);
+  if (!action) return;
+  let wheel = zoomWheels.get(page);
+  if (!wheel || wheel.action !== action) { wheel = { action, steps: createZoomAccumulator(100) }; zoomWheels.set(page, wheel); }
+  wheel.steps.add(deltaY);
+  if (wheel.steps.take()) mainWin.webContents.send('workspace-shortcut', { action });
+});
+
+// Picture-in-picture from the right-click menu (renderer/context-menu.js). Done here, so
+// a video inside a frame is reached too; only offered while native-guard runs, since
+// that is what protects the floating window from capture.
+const pipPage = (event, webContentsId) => {
+  if (event.sender !== mainWin?.webContents || !Number.isInteger(webContentsId)) return null;
+  const page = webContents.fromId(webContentsId);
+  if (!page || page.isDestroyed() || page.getType() !== 'webview' || page.hostWebContents !== mainWin.webContents) return null;
+  return page;
+};
+const withinMs = (promise, ms, fallback) => Promise.race([promise.catch(() => fallback), new Promise((r) => setTimeout(() => r(fallback), ms))]);
+const framesOf = (page) => page.mainFrame.framesInSubtree.filter((f) => !f.detached);
+async function framesInPip(page) {
+  const answers = await Promise.all(framesOf(page).map((f) => withinMs(f.executeJavaScript('!!document.pictureInPictureElement'), 300, false)));
+  return framesOf(page).filter((_f, i) => answers[i] === true);
+}
+// "Add image to note": the image fetched again through the page's own session (like
+// Copy image), at most 20 MB in 10 s, bitmap types only; the host page shrinks it.
+ipcMain.handle('page:image-data', async (event, { webContentsId, src } = {}) => {
+  const page = pipPage(event, webContentsId);
+  if (!page || typeof src !== 'string') return null;
+  if (/^data:image\/(png|jpeg|gif|webp|bmp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(src)) return src.length <= MAX_IMAGE_BYTES * 1.4 ? src : null;
+  if (!WEB_URL.test(src)) return null;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), IMAGE_TIMEOUT_MS);
+  try {
+    const res = await page.session.fetch(src, { signal: stop.signal });
+    if (!res.ok) return null;
+    const type = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!/^image\/(png|jpeg|gif|webp|bmp)$/.test(type)) return null;
+    const bytes = await readCapped(res, MAX_IMAGE_BYTES);
+    return bytes && bytes.length ? `data:${type};base64,${bytes.toString('base64')}` : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+ipcMain.handle('page:pip-state', async (event, webContentsId) => {
+  const page = pipPage(event, webContentsId);
+  if (!page) return { allowed: false, inPip: false };
+  return { allowed: nativeGuard.status().running, inPip: (await framesInPip(page)).length > 0 };
+});
+const PIP_LARGEST_AREA = `[...document.querySelectorAll('video')].filter((v) => !v.disablePictureInPicture)
+  .reduce((m, v) => Math.max(m, v.clientWidth * v.clientHeight), 0)`;
+const PIP_LARGEST_START = `(() => {
+  const v = [...document.querySelectorAll('video')].filter((x) => !x.disablePictureInPicture)
+    .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+  return v ? v.requestPictureInPicture().then(() => 'ok', () => 'err') : 'none';
+})()`;
+ipcMain.handle('page:pip', async (event, { webContentsId, x, y } = {}) => {
+  const page = pipPage(event, webContentsId);
+  if (!page) return 'err';
+  const inPip = await framesInPip(page);
+  if (inPip.length) {
+    await Promise.all(inPip.map((f) => withinMs(f.executeJavaScript(EXIT_PIP), 1000, 0)));
+    return 'left';
+  }
+  if (!nativeGuard.status().running) return 'unprotected';
+  // The video under the click (main frame), else the biggest video in any frame
+  // (players cover their <video> with controls, and embeds sit in frames).
+  const px = Number.isFinite(x) ? Math.round(x) : -1;
+  const py = Number.isFinite(y) ? Math.round(y) : -1;
+  const atPoint = await withinMs(page.mainFrame.executeJavaScript(`(() => {
+    const hit = document.elementFromPoint(${px}, ${py});
+    const v = hit && hit.closest && hit.closest('video');
+    if (!v) return 'none';
+    if (v.disablePictureInPicture) return 'off';
+    return v.requestPictureInPicture().then(() => 'ok', () => 'err');
+  })()`, true), 3000, 'err');
+  if (atPoint !== 'none') return atPoint;
+  const frames = framesOf(page);
+  const areas = await Promise.all(frames.map((f) => withinMs(f.executeJavaScript(PIP_LARGEST_AREA), 500, 0)));
+  const best = areas.indexOf(Math.max(0, ...areas));
+  if (best === -1 || !(areas[best] > 0)) return 'none';
+  return withinMs(frames[best].executeJavaScript(PIP_LARGEST_START, true), 3000, 'err');
+});
+
+// Right-click menu picks (renderer/context-menu.js). Only the host page may ask, and an
+// image is only copied from one of its own tabs.
+const MAX_COPY_TEXT = 2 * 1024 * 1024; // Chromium's longest URL
+ipcMain.handle('page:copy-text', async (event, text) => {
+  if (event.sender !== mainWin?.webContents || typeof text !== 'string') return false;
+  if (text.length > MAX_COPY_TEXT) return false; // never a cut-off (broken) link
+  try { await clipboard.writeText(text); return true; } catch { return false; }
+});
+// The image is fetched again through the page's own session (its cookies) and put on
+// the clipboard as PNG: copyImageAt leaves the clipboard empty in Electron 44. At most
+// 20 MB and 10 s, so a page can't make the app read an endless response.
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const IMAGE_TIMEOUT_MS = 10 * 1000;
+async function imageAsPng(page, src) {
+  let bytes = null;
+  if (/^data:image\/[\w.+-]+;base64,/i.test(src)) {
+    bytes = Buffer.from(src.slice(src.indexOf(',') + 1), 'base64');
+  } else if (WEB_URL.test(src)) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), IMAGE_TIMEOUT_MS);
+    try {
+      const res = await page.session.fetch(src, { signal: stop.signal });
+      if (!res.ok) return null;
+      bytes = await readCapped(res, MAX_IMAGE_BYTES);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  if (!bytes || !bytes.length || bytes.length > MAX_IMAGE_BYTES) return null;
+  const img = nativeImage.createFromBuffer(bytes);
+  return img.isEmpty() ? null : img.toPNG();
+}
+ipcMain.handle('page:copy-image', async (event, { webContentsId, x, y, src } = {}) => {
+  if (event.sender !== mainWin?.webContents || !Number.isInteger(webContentsId)) return false;
+  const page = webContents.fromId(webContentsId);
+  if (!page || page.isDestroyed() || page.getType() !== 'webview' || page.hostWebContents !== mainWin.webContents) return false;
+  try {
+    const png = typeof src === 'string' ? await imageAsPng(page, src) : null;
+    if (!png) return false; // not an image Windows can read (WebP, SVG ...), refused, or too big
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+// The host ends a page's fullscreen when that tab is closed, crashed or switched away
+// from (renderer/fullscreen.js); the window leaves fullscreen with it.
+ipcMain.handle('page:leave-fullscreen', (event) => {
+  if (event.sender !== mainWin?.webContents) return false;
+  if (mainWin.isFullScreen()) mainWin.setFullScreen(false);
+  return true;
+});
+
 // Saved tab groups, reopened from the 🗂 menu (renderer/tab-groups.js has the rules).
 const groupsStore = createSecureStore({
   file: path.join(app.getPath('userData'), 'groups.enc'),
@@ -442,7 +812,8 @@ ipcMain.handle('notes:export', async (event, { kind, password } = {}) => {
 
 // Import: the Open dialog is shown from this process, so native-guard protects it.
 // Picked files wait here (by token) for the password, for at most 5 minutes.
-const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
+// Notes may hold images (up to 15 MB a note), and .pwnotes is about 1.4x the notes' size.
+const MAX_IMPORT_BYTES = 200 * 1024 * 1024;
 const pendingImports = new Map();
 
 ipcMain.handle('notes:pick-import', async (event) => {
@@ -459,7 +830,7 @@ ipcMain.handle('notes:pick-import', async (event) => {
   }
   const sizes = await Promise.all(filePaths.map(async (p) => (await fs.promises.stat(p)).size));
   if (sizes.reduce((a, b) => a + b, 0) > MAX_IMPORT_BYTES) {
-    notifyHost('Those files are too large to import (limit 20 MB).');
+    notifyHost('Those files are too large to import (limit 200 MB).');
     return null;
   }
   const files = await Promise.all(filePaths.map(async (p) => ({ name: path.basename(p), bytes: await fs.promises.readFile(p) })));
@@ -621,7 +992,7 @@ app.on('will-quit', () => globalShortcut.unregisterAll());
 // Pending notes, session and dark-mode saves, waiting at most 5 s (a stuck disk).
 const SAVE_WAIT_MS = 5000;
 function waitForSaves() {
-  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle()]);
+  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle(), permStore?.whenIdle()]);
   return Promise.race([saves, new Promise((r) => setTimeout(r, SAVE_WAIT_MS))]);
 }
 
@@ -641,4 +1012,4 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-module.exports = { getMainWindow: () => mainWin, nativeGuard };
+module.exports = { getMainWindow: () => mainWin, nativeGuard, togglePanic: () => panic.toggle() };

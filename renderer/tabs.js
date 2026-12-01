@@ -15,7 +15,7 @@
   }
 
   const NEW_TAB_URL = 'about:blank';
-  const MAX_CLOSED = 20;
+  const MAX_CLOSED = 25;
 
   // What the address bar opens: a URL as typed, a host (with optional :port and path),
   // or a DuckDuckGo search. Local addresses (localhost, IPv4) use http, like browsers.
@@ -56,7 +56,16 @@
     const G = self.PWTabGroups;
     let tabs = [];
     let groups = []; // { id, name, color, collapsed, savedId, chip, nameEl, countEl }
-    const closed = []; // URLs of closed tabs, newest last (Ctrl+Shift+T)
+    // Recently closed, newest last (memory only): { kind: 'tab', url, title, closedAt }
+    // or a whole group { kind: 'group', name, color, tabs: [{ url, title }], closedAt }.
+    const closed = [];
+    let closingGroup = false; // closeGroup records one entry for the group, not one per tab
+    const isWebUrl = (u) => /^https?:\/\//i.test(u || '');
+    let closedSeq = 0;
+    function remember(entry) {
+      closed.push({ ...entry, id: `c${++closedSeq}`, closedAt: Date.now() });
+      if (closed.length > MAX_CLOSED) closed.shift();
+    }
     let activeId = null;
     let seq = 0;
     let groupSeq = 0;
@@ -167,23 +176,54 @@
       closeBtn.className = 'btab-x';
       closeBtn.title = 'Close tab';
       closeBtn.textContent = '×';
-      el.append(labelEl, closeBtn);
+      // 🔊 / 🔇 (renderer/tab-media.js): shown while the page plays sound or is muted.
+      const soundBtn = document.createElement('button');
+      soundBtn.className = 'btab-sound';
+      soundBtn.hidden = true;
+      // 🎥 🎙 while the page uses the camera / microphone.
+      const mediaEl = document.createElement('span');
+      mediaEl.className = 'btab-media';
+      mediaEl.hidden = true;
+      el.append(mediaEl, labelEl, soundBtn, closeBtn);
 
-      const tab = { id, webview, el, labelEl, title: lazy ? title : '', url, pending: lazy ? url : null, group: null };
+      const tab = { id, webview, el, labelEl, soundBtn, mediaEl, media: { video: false, audio: false }, audible: false, muted: false, title: lazy ? title : '', url, pending: lazy ? url : null, group: null, loading: false, crashed: false, shownUrl: null };
       tabs.push(tab);
       host.append(webview);
       paint(tab);
       layout();
 
-      el.addEventListener('click', (e) => { if (e.target !== closeBtn) activate(id); });
+      el.addEventListener('click', (e) => { if (e.target !== closeBtn && e.target !== soundBtn) activate(id); });
+      soundBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(id); });
       el.addEventListener('auxclick', (e) => { if (e.button === 1) close(id); });
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (onTabMenu) onTabMenu(tab, e.clientX, e.clientY); });
+      el.draggable = true;
+      el.addEventListener('dragstart', (e) => startDrag(e, { tabId: id }));
       closeBtn.addEventListener('click', () => close(id));
 
       const changed = () => { paint(tab); if (id === activeId) emit(); listChanged(); if (tab.group) groupChanged(tab.group); };
       webview.addEventListener('page-title-updated', (e) => { tab.title = e.title; changed(); });
-      webview.addEventListener('did-navigate', (e) => { tab.url = e.url; tab.title = ''; changed(); });
+      // A reload keeps the title: Chromium doesn't send an unchanged title again.
+      // (Compared with the page last shown, not tab.url: the address bar sets that early.)
+      webview.addEventListener('did-navigate', (e) => {
+        // Another site: its icon comes with it (page-favicon-updated); until then none.
+        if (hostOf(e.url) !== hostOf(tab.shownUrl)) setFavicon(id, null);
+        if (e.url !== tab.shownUrl) tab.title = '';
+        tab.shownUrl = e.url;
+        tab.url = e.url;
+        changed();
+      });
       webview.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame) { tab.url = e.url; changed(); } });
+      // Loading (spinner on the tab, Stop) and crashes (a message over the page).
+      const state = (loading, crashed) => {
+        tab.loading = loading;
+        tab.crashed = crashed;
+        el.classList.toggle('loading', loading);
+        el.classList.toggle('crashed', crashed);
+        if (id === activeId) emit();
+      };
+      webview.addEventListener('did-start-loading', () => state(true, false));
+      webview.addEventListener('did-stop-loading', () => state(false, tab.crashed));
+      webview.addEventListener('render-process-gone', () => state(false, true));
 
       // A lazy (restored) tab never activates by itself: that would load it.
       if (!background || (!activeId && !lazy)) activate(id);
@@ -205,6 +245,8 @@
         t.el.setAttribute('aria-selected', String(on));
         t.webview.classList.toggle('active', on);
       }
+      // With many tabs, keep the shown one in view in the tab bar.
+      if (typeof tab.el.scrollIntoView === 'function') tab.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       emit();
       listChanged();
     }
@@ -219,10 +261,7 @@
       const tab = find(id);
       if (!tab) return;
       const next = id === activeId ? neighbourOf(id) : activeId;
-      if (/^https?:\/\//i.test(tab.url)) {
-        closed.push(tab.url);
-        if (closed.length > MAX_CLOSED) closed.shift();
-      }
+      if (!closingGroup && isWebUrl(tab.url)) remember({ kind: 'tab', url: tab.url, title: tab.title });
       tabs = tabs.filter((t) => t !== tab);
       tab.el.remove();
       tab.webview.remove();
@@ -234,11 +273,89 @@
       listChanged();
     }
 
+    // ---- tab menu actions ----
+    // The same page in a new tab right after this one, in its group, shown.
+    function duplicate(tabId) {
+      const t = find(tabId);
+      if (!t) return null;
+      const copy = open(t.url || NEW_TAB_URL);
+      moveTab(copy.id, tabs.filter((x) => x !== copy).indexOf(t) + 1, t.group);
+      activate(copy.id);
+      return copy;
+    }
+    // Closes these tabs; a group whose tabs are all among them closes like Close group (one
+    // entry in the closed list, and its saved copy left as it was).
+    function closeMany(list) {
+      for (const g of groups.slice()) {
+        const own = tabsOf(g.id);
+        if (own.length && own.every((t) => list.includes(t))) closeGroup(g.id);
+      }
+      for (const t of list) if (find(t.id)) close(t.id);
+    }
+    function closeOthers(tabId) {
+      if (!find(tabId)) return;
+      activate(tabId);
+      closeMany(tabs.filter((x) => x.id !== tabId));
+    }
+    function closeRight(tabId) {
+      const t = find(tabId);
+      if (!t) return;
+      const right = tabs.slice(tabs.indexOf(t) + 1);
+      if (right.includes(active())) activate(tabId);
+      closeMany(right);
+    }
+
     // Moves `list` (keeping its order) to position `at` of the order without them.
     function moveTabs(list, at) {
       const rest = tabs.filter((t) => !list.includes(t));
       rest.splice(at, 0, ...list);
       tabs = rest;
+    }
+
+    // ---- site icon and sound (renderer/tab-media.js) ----
+    const hostOf = (u) => { try { return new URL(u).host; } catch { return ''; } };
+    function setFavicon(tabId, dataUrl) {
+      const tab = find(tabId);
+      if (!tab) return;
+      let img = tab.el.querySelector('img.btab-icon');
+      if (!dataUrl) { if (img) img.remove(); return; }
+      if (!img) {
+        img = document.createElement('img');
+        img.className = 'btab-icon';
+        img.alt = '';
+        img.draggable = false;
+        tab.el.prepend(img);
+      }
+      img.setAttribute('src', dataUrl);
+    }
+    function paintSound(tab) {
+      const label = self.PWTabMedia.audioLabel(tab);
+      tab.soundBtn.hidden = !label;
+      tab.soundBtn.textContent = label;
+      tab.soundBtn.title = tab.muted ? 'Unmute this tab' : 'Mute this tab';
+    }
+    function setAudible(tabId, audible) {
+      const tab = find(tabId);
+      if (!tab) return;
+      tab.audible = !!audible;
+      paintSound(tab);
+    }
+    function setMedia(tabId, { video, audio }) {
+      const tab = find(tabId);
+      if (!tab) return;
+      tab.media = { video: !!video, audio: !!audio };
+      tab.mediaEl.textContent = `${video ? '🎥' : ''}${audio ? '🎙' : ''}`;
+      tab.mediaEl.hidden = !video && !audio;
+      tab.mediaEl.title = video && audio ? 'Using your camera and microphone' : video ? 'Using your camera' : 'Using your microphone';
+      if (tabId === activeId) emit();
+    }
+    // Muting belongs to the tab: it stays muted when the page changes (as in Chrome).
+    function toggleMute(tabId) {
+      const tab = find(tabId);
+      if (!tab) return;
+      tab.muted = !tab.muted;
+      try { tab.webview.setAudioMuted(tab.muted); } catch { /* not attached yet */ }
+      paintSound(tab);
     }
 
     // ---- groups ----
@@ -257,6 +374,8 @@
       chip.addEventListener('click', () => { if (!chip.querySelector('input')) updateGroup(g.id, { collapsed: !g.collapsed }); });
       chip.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === chip) { e.preventDefault(); chip.click(); } });
       chip.addEventListener('contextmenu', (e) => { e.preventDefault(); if (onGroupMenu) onGroupMenu(publicGroup(g), e.clientX, e.clientY); });
+      chip.draggable = true;
+      chip.addEventListener('dragstart', (e) => { if (chip.querySelector('input')) { e.preventDefault(); return; } startDrag(e, { groupId: g.id }); });
       g.chip = chip;
     }
 
@@ -303,6 +422,84 @@
       groupChanged(groupId);
       listChanged();
     }
+
+    // Drag and drop: `index` is the place in the order without what is moved
+    // (PWTabGroups.dropPlan / groupDropIndex give it).
+    function moveTab(tabId, index, groupId) {
+      const tab = find(tabId);
+      if (!tab) return;
+      const g = groupId ? findGroup(groupId) : null;
+      const old = tab.group;
+      moveTabs([tab], Math.max(0, Math.min(index, tabs.length - 1)));
+      tab.group = g ? g.id : null;
+      if (g && g.collapsed && tabId === activeId) g.collapsed = false; // the shown tab never hides
+      if (old && old !== tab.group) { groupChanged(old); removeGroupIfEmpty(old); }
+      layout();
+      if (tab.group) groupChanged(tab.group);
+      listChanged();
+    }
+
+    function moveGroup(groupId, index) {
+      const list = tabsOf(groupId);
+      if (!list.length) return;
+      moveTabs(list, Math.max(0, Math.min(index, tabs.length - list.length)));
+      layout();
+      listChanged();
+    }
+
+    // ---- dragging in the tab bar ----
+    const DRAG_TYPE = 'application/x-private-workspace-tab';
+    let dragging = null; // { tabId } or { groupId }
+    function startDrag(e, what) {
+      dragging = what;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(what));
+    }
+    function clearMarks() {
+      for (const el of strip.querySelectorAll('.drop-before, .drop-after, .drop-into')) el.classList.remove('drop-before', 'drop-after', 'drop-into');
+    }
+    // Where a drop at clientX over `el` (a tab or a chip) would go.
+    function dropTarget(el, clientX) {
+      const r = el.getBoundingClientRect();
+      const side = clientX < r.left + r.width / 2 ? 'before' : 'after';
+      if (el.classList.contains('bgroup')) {
+        const g = groups.find((x) => x.chip === el);
+        return g && { groupId: g.id, collapsed: g.collapsed, side, el };
+      }
+      const t = tabs.find((x) => x.el === el);
+      return t && { tabId: t.id, side, el };
+    }
+    const orderNow = () => tabs.map((t) => ({ id: t.id, group: t.group }));
+    strip.addEventListener('dragover', (e) => {
+      if (!dragging) return;
+      const el = e.target.closest && e.target.closest('.btab, .bgroup');
+      if (!el || !strip.contains(el)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const target = dropTarget(el, e.clientX);
+      clearMarks();
+      if (!target) return;
+      // A tab over a chip goes into that group; everything else shows a line.
+      el.classList.add(target.groupId && dragging.tabId ? 'drop-into' : `drop-${target.side}`);
+    });
+    strip.addEventListener('dragleave', (e) => { if (!strip.contains(e.relatedTarget)) clearMarks(); });
+    strip.addEventListener('drop', (e) => {
+      if (!dragging) return;
+      const el = e.target.closest && e.target.closest('.btab, .bgroup');
+      const target = el && dropTarget(el, e.clientX);
+      const what = dragging;
+      dragging = null;
+      clearMarks();
+      if (!target) return;
+      e.preventDefault();
+      if (what.tabId) {
+        const plan = G.dropPlan(orderNow(), what.tabId, target);
+        if (plan) moveTab(what.tabId, plan.index, plan.group);
+      } else if (what.groupId && target.groupId !== what.groupId && !(target.tabId && find(target.tabId).group === what.groupId)) {
+        moveGroup(what.groupId, G.groupDropIndex(orderNow(), what.groupId, target));
+      }
+    });
+    strip.addEventListener('dragend', () => { dragging = null; clearMarks(); });
 
     function ungroupTab(tabId) {
       const tab = find(tabId);
@@ -358,8 +555,31 @@
         if (next && next !== a.id) activate(next);
         else if (onNewTab) onNewTab(); else open(homeUrl);
       }
+      const g = findGroup(groupId);
+      const pages = list.filter((t) => isWebUrl(t.url)).map((t) => ({ url: t.url, title: t.title }));
+      if (g && pages.length) remember({ kind: 'group', name: g.name, color: g.color, tabs: pages });
       muted = groupId;
-      try { for (const t of list) close(t.id); } finally { muted = null; }
+      closingGroup = true;
+      try { for (const t of list) close(t.id); } finally { muted = null; closingGroup = false; }
+    }
+
+    // Opens a closed entry again: a tab, or a whole group (as a group, its first tab shown).
+    function reopenEntry(entry) {
+      if (!entry) return null;
+      if (entry.kind === 'group') {
+        const opened = entry.tabs.map((t) => open(t.url, { background: true, lazy: true, title: t.title }));
+        createGroup(opened.map((t) => t.id), { name: entry.name, color: entry.color });
+        activate(opened[0].id);
+        return opened[0];
+      }
+      return open(entry.url);
+    }
+    const closedList = () => closed.slice().reverse().map((e) => ({ ...e, tabs: e.tabs ? e.tabs.slice() : undefined }));
+    // By the entry's id (from closedList), so a list that changed meanwhile can't reopen
+    // the wrong one.
+    function reopenClosed(entryId) {
+      const at = closed.findIndex((e) => e.id === entryId);
+      return at === -1 ? null : reopenEntry(closed.splice(at, 1)[0]);
     }
 
     // Inline rename on the chip: Enter or leaving keeps it, Esc cancels.
@@ -407,7 +627,10 @@
       list: () => tabs.slice(),
       // Tabs not hidden in a collapsed group: what Ctrl+Tab and Ctrl+1…9 go through.
       visible,
-      reopen: () => (closed.length ? open(closed.pop()) : null),
+      // Ctrl+Shift+T: the newest closed tab, or the whole group if that was closed last.
+      reopen: () => reopenEntry(closed.pop()),
+      closedList,
+      reopenClosed,
       onChange: (fn) => { listeners.push(fn); },
       // Any change worth saving: a tab opened, closed, switched, navigated or renamed.
       onListChange: (fn) => { listListeners.push(fn); },
@@ -415,9 +638,18 @@
       touched: () => { const t = active(); if (t && t.group) groupChanged(t.group); listChanged(); },
       groups: () => groups.map(publicGroup),
       groupTabs: (groupId) => tabsOf(groupId),
+      setFavicon,
+      setAudible,
+      setMedia,
+      toggleMute,
+      duplicate,
+      closeOthers,
+      closeRight,
       createGroup,
       addToGroup,
       ungroupTab,
+      moveTab,
+      moveGroup,
       updateGroup,
       ungroup,
       closeGroup,
@@ -428,5 +660,9 @@
     };
   }
 
-  return { createTabs, nextActiveAfterClose, tabLabel, cycleIndex, indexForNumber, addressToUrl, NEW_TAB_URL };
+  // Quick-open links get their own tab, except that a blank new tab is used rather than
+  // left behind empty.
+  const opensInNewTab = (tab) => !tab || !!(tab.url && tab.url !== NEW_TAB_URL);
+
+  return { createTabs, opensInNewTab, nextActiveAfterClose, tabLabel, cycleIndex, indexForNumber, addressToUrl, NEW_TAB_URL };
 });

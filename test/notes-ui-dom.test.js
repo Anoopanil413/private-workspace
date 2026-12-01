@@ -56,3 +56,26 @@ test('append to a note that is not open adds the text and saves', async () => {
   assert.equal(r.id, 'n2');
   assert.equal(saves.at(-1).notes.find((n) => n.id === 'n2').body, '<div>two</div><blockquote>x</blockquote>');
 });
+
+test('append refuses what would make a note too big to save, and changes nothing', async () => {
+  const saves = [];
+  const notes = [{ id: 'n1', body: 'x'.repeat(14_999_000), updated: 2, format: 'html' }, { id: 'n2', body: '<div>two</div>', updated: 1, format: 'html' }];
+  const store = { load: async () => ({ data: { version: 1, notes } }), save: async (d) => { saves.push(d); return { ok: true }; } };
+  const { ui } = setup(store);
+  const r = await ui.append('n2', '<p>' + 'y'.repeat(16_000_000) + '</p>');
+  assert.equal(r.ok, false);
+  assert.match(r.error, /too big/);
+  assert.equal(saves.length, 0);
+});
+
+test('when the save fails, an append is taken back (it doesn\'t linger unsaved)', async () => {
+  let fail = true;
+  const saves = [];
+  const notes = [{ id: 'n1', body: '<div>one</div>', updated: 2, format: 'html' }, { id: 'n2', body: '<div>two</div>', updated: 1, format: 'html' }];
+  const store = { load: async () => ({ data: { version: 1, notes } }), save: async (d) => { if (fail) return { ok: false, error: 'disk full' }; saves.push(d); return { ok: true }; } };
+  const { ui } = setup(store);
+  assert.equal((await ui.append('n2', '<blockquote>first</blockquote>')).ok, false);
+  fail = false;
+  assert.equal((await ui.append('n2', '<blockquote>second</blockquote>')).ok, true);
+  assert.equal(saves.at(-1).notes.find((n) => n.id === 'n2').body, '<div>two</div><blockquote>second</blockquote>');
+});

@@ -65,5 +65,41 @@
     type: 'keyDown', key: e.key, control: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey,
   });
 
-  return { matchShortcut, fromKeyboardEvent, nextZoom };
+  // Esc stops a page that is still loading (as in Chrome); once loaded, the page gets
+  // its Esc (dialogs, video players).
+  function shouldStopOnEsc(input, isLoading) {
+    if (!input || (input.type && input.type !== 'keyDown')) return false;
+    if (input.key !== 'Escape' || input.control || input.shift || input.alt || input.meta) return false;
+    return !!isLoading;
+  }
+
+  // Ctrl + mouse wheel over a page (measured in the page: webview-preload.js), by the
+  // DOM's deltaY: up (negative) zooms in, down zooms out.
+  const zoomActionForWheel = (deltaY) => {
+    const d = Number(deltaY);
+    if (!Number.isFinite(d) || d === 0) return null;
+    return d < 0 ? 'zoom-in' : 'zoom-out';
+  };
+
+  // Esc pressed in the app (not in a page): it stops the shown page while it loads, but
+  // not when it's closing a pop-over or menu, while typing, or on the Notes screen.
+  const hostEscStops = ({ browserShown, overlayOpen, typing, loadingMainFrame }) =>
+    !!(browserShown && !overlayOpen && !typing && loadingMainFrame);
+
+  // Ctrl + mouse wheel: one zoom step per wheel notch (100 units of scrolling), as in
+  // Chrome. A precision touchpad sends many small amounts; they add up to a step.
+  // Electron reports a notch's zoom request twice; the second finds nothing left.
+  function createZoomAccumulator(stepSize = 100) {
+    let total = 0;
+    return {
+      add(delta) { total = Math.min(total + Math.abs(Number(delta) || 0), stepSize); },
+      take() {
+        if (total < stepSize) return false;
+        total = 0; // what's left of a notch never adds up to an extra step
+        return true;
+      },
+    };
+  }
+
+  return { matchShortcut, shouldStopOnEsc, zoomActionForWheel, hostEscStops, createZoomAccumulator, fromKeyboardEvent, nextZoom };
 });

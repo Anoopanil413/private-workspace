@@ -129,7 +129,7 @@
     });
 
     render();
-    return { refresh: paintStar };
+    return { refresh: paintStar, list: () => list.slice() };
   }
 
   return {

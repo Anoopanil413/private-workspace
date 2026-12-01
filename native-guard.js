@@ -34,6 +34,9 @@ function loadApi() {
     GetAncestor: user32.func('HWND __stdcall GetAncestor(HWND hwnd, uint32_t flags)'),
     GetWindowDisplayAffinity: user32.func('bool __stdcall GetWindowDisplayAffinity(HWND hwnd, _Out_ uint32_t *affinity)'),
     SetWindowDisplayAffinity: user32.func('bool __stdcall SetWindowDisplayAffinity(HWND hwnd, uint32_t affinity)'),
+    ShowWindow: user32.func('bool __stdcall ShowWindow(HWND hwnd, int cmd)'),
+    IsWindow: user32.func('bool __stdcall IsWindow(HWND hwnd)'),
+    IsWindowVisible: user32.func('bool __stdcall IsWindowVisible(HWND hwnd)'),
   };
 }
 
@@ -61,8 +64,11 @@ function start() {
   if (state.running || process.platform !== 'win32') return state.running;
   try {
     api = loadApi();
-    const cb = api.koffi.register((_h, _event, hwnd, idObject, idChild) => {
-      if (idObject === OBJID_WINDOW && idChild === 0) protect(hwnd);
+    const cb = api.koffi.register((_h, event, hwnd, idObject, idChild) => {
+      if (idObject !== OBJID_WINDOW || idChild !== 0) return;
+      protect(hwnd);
+      // Panic key active: nothing of this process may appear (see hideStrayWindows).
+      if (holding && event === EVENT_OBJECT_SHOW) holdHidden(hwnd);
     }, api.koffi.pointer(api.WinEventProc));
     // WINEVENT_OUTOFCONTEXT (0): delivered on this (main) thread's message loop.
     hook = api.SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, null, cb, process.pid, 0, 0);
@@ -82,11 +88,44 @@ function setEnabled(on) {
   if (state.running) sweep();
 }
 
+// Panic key: hide every other visible window of this process (not the app's own
+// BrowserWindows, which the panic key hides itself) - a video's picture-in-picture
+// window, a page's dialog - and bring exactly those back on the next press.
+// While held, a window of this process that shows itself (a page starting
+// picture-in-picture again, a dialog) is hidden at once and brought back with the rest.
+const SW_HIDE = 0;
+const SW_SHOWNA = 8;
+const strays = [];
+let holding = null; // Set of BrowserWindow handles to leave alone, while the panic key is active
+const handleOf = (buf) => (buf.length === 8 ? buf.readBigUInt64LE(0) : BigInt(buf.readUInt32LE(0)));
+function holdHidden(hwnd) {
+  const root = api.GetAncestor(hwnd, GA_ROOT) || hwnd;
+  if (holding.has(api.koffi.address(root)) || !api.IsWindowVisible(root)) return;
+  api.ShowWindow(root, SW_HIDE);
+  if (!strays.some((h) => api.koffi.address(h) === api.koffi.address(root))) strays.push(root);
+}
+function hideStrayWindows(keepHandles = []) {
+  if (!state.running) return 0;
+  holding = new Set(keepHandles.map(handleOf));
+  const pid = [0];
+  api.EnumWindows((hwnd) => {
+    api.GetWindowThreadProcessId(hwnd, pid);
+    if (pid[0] === process.pid) holdHidden(hwnd);
+    return true;
+  }, 0);
+  return strays.length;
+}
+function showStrayWindows() {
+  holding = null;
+  if (!state.running) return;
+  for (const hwnd of strays.splice(0)) if (api.IsWindow(hwnd)) api.ShowWindow(hwnd, SW_SHOWNA);
+}
+
 // For test fixtures only: leave this BrowserWindow's native window alone
 // (call after setContentProtection(false) on it).
 function ignoreWindow(win) {
   const buf = win.getNativeWindowHandle();
-  ignored.add(buf.length === 8 ? buf.readBigUInt64LE(0) : BigInt(buf.readUInt32LE(0)));
+  ignored.add(handleOf(buf));
 }
 
-module.exports = { start, setEnabled, ignoreWindow, status: () => ({ ...state }) };
+module.exports = { start, setEnabled, ignoreWindow, hideStrayWindows, showStrayWindows, status: () => ({ ...state }) };

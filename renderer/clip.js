@@ -22,13 +22,18 @@
     } catch { return ''; }
   }
 
+  // "— title · address" (escaped), or '' when there's nothing to name.
+  function sourceHtml({ title, url }) {
+    const source = [String(title || '').trim(), shortUrl(url)].filter(Boolean).join(' · ');
+    return source ? `<div>— ${escape(source)}</div>` : '';
+  }
+
   function clipHtml({ text, title, url }) {
     let t = String(text || '').replace(/\r\n?/g, '\n');
     if (!t.trim()) return '';
     if (t.length > MAX_CLIP) t = `${t.slice(0, MAX_CLIP)}…`;
-    const source = [String(title || '').trim(), shortUrl(url)].filter(Boolean).join(' · ');
     const quote = `<blockquote>${escape(t).replace(/\n/g, '<br>')}</blockquote>`;
-    return source ? `${quote}<div>— ${escape(source)}</div>` : quote;
+    return quote + sourceHtml({ title, url });
   }
 
   // Which text to clip: the page's own selection (complete; Chromium may shorten the
@@ -41,5 +46,5 @@
     return f && m && f.startsWith(m) ? full : fromMenu;
   }
 
-  return { clipHtml, pickSelection, MAX_CLIP };
+  return { clipHtml, sourceHtml, pickSelection, MAX_CLIP };
 });

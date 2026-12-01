@@ -6,6 +6,8 @@
   else root.PWNotes = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   const makeId = () => crypto.randomUUID();
+  // Largest note body the store accepts (lib/notes-store.js MAX_BODY; a test keeps them equal).
+  const MAX_BODY = 15_000_000;
 
   // Notes used to be one plain-text localStorage value. Returns the data with that
   // text as the first note, or null when there is nothing to move.
@@ -46,5 +48,5 @@
     return new Date(ts).toLocaleDateString();
   }
 
-  return { makeId, migrateLegacy, noteText, noteTitle, filterNotes, sortByUpdated, createNote, formatWhen };
+  return { MAX_BODY, makeId, migrateLegacy, noteText, noteTitle, filterNotes, sortByUpdated, createNote, formatWhen };
 });

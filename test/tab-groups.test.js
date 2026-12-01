@@ -86,3 +86,53 @@ test('findOpenGroup finds the open copy of a saved group', () => {
   assert.equal(findOpenGroup(open, 'nope'), null);
   assert.equal(findOpenGroup(open, null), null);
 });
+
+// ---- dragging tabs (dropPlan) and groups (groupDropIndex) ----
+const { dropPlan, groupDropIndex } = require('../renderer/tab-groups');
+// a b [G: c d e] f g
+const order = [
+  { id: 'a', group: null }, { id: 'b', group: null },
+  { id: 'c', group: 'G' }, { id: 'd', group: 'G' }, { id: 'e', group: 'G' },
+  { id: 'f', group: null }, { id: 'g', group: null },
+];
+test('dropPlan: an ungrouped tab dropped between two tabs of a group joins it there', () => {
+  assert.deepEqual(dropPlan(order, 'a', { tabId: 'd', side: 'before' }), { index: 2, group: 'G' });
+  assert.deepEqual(dropPlan(order, 'a', { tabId: 'c', side: 'after' }), { index: 2, group: 'G' });
+});
+
+test('dropPlan: at the outer edge of a group the tab stays outside it', () => {
+  assert.deepEqual(dropPlan(order, 'd', { tabId: 'c', side: 'before' }), { index: 2, group: null });
+  assert.deepEqual(dropPlan(order, 'd', { tabId: 'e', side: 'after' }), { index: 4, group: null });
+});
+
+test('dropPlan: a group tab dropped among ungrouped tabs leaves the group', () => {
+  assert.deepEqual(dropPlan(order, 'd', { tabId: 'f', side: 'after' }), { index: 5, group: null });
+  assert.deepEqual(dropPlan(order, 'c', { tabId: 'a', side: 'before' }), { index: 0, group: null });
+});
+
+test('dropPlan: dropping on a group chip joins the group: at its start, or its end when collapsed', () => {
+  assert.deepEqual(dropPlan(order, 'a', { groupId: 'G', collapsed: false }), { index: 1, group: 'G' });
+  assert.deepEqual(dropPlan(order, 'a', { groupId: 'G', collapsed: true }), { index: 4, group: 'G' });
+  assert.deepEqual(dropPlan(order, 'g', { groupId: 'G', collapsed: true }), { index: 5, group: 'G' });
+});
+
+test('dropPlan: dropping a tab on itself changes nothing', () => {
+  assert.equal(dropPlan(order, 'd', { tabId: 'd', side: 'before' }), null);
+});
+
+test('groupDropIndex: a group moves as a block and never lands inside another group', () => {
+  // [G: c d e] dragged before a → index 0 of the order without G
+  assert.equal(groupDropIndex(order, 'G', { tabId: 'a', side: 'before' }), 0);
+  assert.equal(groupDropIndex(order, 'G', { tabId: 'g', side: 'after' }), 4);
+  const two = [{ id: 'x', group: 'H' }, { id: 'y', group: 'H' }, { id: 'c', group: 'G' }, { id: 'z', group: null }];
+  // dropped between x and y (inside H): snaps to H's edge on the side it came from
+  assert.equal(groupDropIndex(two, 'G', { tabId: 'y', side: 'before' }), 0);
+  assert.equal(groupDropIndex(two, 'G', { tabId: 'x', side: 'after' }), 2);
+  assert.equal(groupDropIndex(two, 'G', { groupId: 'H', side: 'before' }), 0);
+});
+
+test('dropPlan: the only tab of a group dropped on its own chip stays where it is', () => {
+  const lone = [{ id: 'x', group: null }, { id: 'a', group: 'G' }, { id: 'b', group: null }, { id: 'c', group: null }];
+  assert.equal(dropPlan(lone, 'a', { groupId: 'G', collapsed: false }), null);
+  assert.equal(dropPlan(lone, 'a', { groupId: 'G', collapsed: true }), null);
+});
