@@ -6,7 +6,7 @@ const { JSDOM } = require('jsdom');
 function setup() {
   const { window } = new JSDOM('<!doctype html><body><div id="strip"></div><div id="host"></div></body>');
   global.document = window.document;
-  global.self = { PWTabGroups: require('../renderer/tab-groups') };
+  global.self = { PWTabGroups: require('../renderer/tab-groups'), PWTabMedia: require('../renderer/tab-media') };
   const { createTabs } = require('../renderer/tabs');
   const tabs = createTabs({ strip: window.document.getElementById('strip'), host: window.document.getElementById('host'), homeUrl: 'https://home.test/' });
   const names = () => [...window.document.getElementById('strip').children].map((e) =>
@@ -134,4 +134,39 @@ test('moveGroup moves all its tabs as a block; the shown tab dragged into a coll
   tabs.moveTab(c.id, 3, g.id);
   assert.equal(tabs.groups()[0].collapsed, false);
   assert.equal(c.el.hidden, false);
+});
+
+test('a tab shows its site icon, and null removes it', () => {
+  const { tabs } = setup();
+  const a = tabs.open('https://a.test/');
+  tabs.setFavicon(a.id, 'data:image/png;base64,AAAA');
+  const img = a.el.querySelector('img.btab-icon');
+  assert.ok(img);
+  assert.equal(img.getAttribute('src'), 'data:image/png;base64,AAAA');
+  tabs.setFavicon(a.id, null);
+  assert.equal(a.el.querySelector('img.btab-icon'), null);
+});
+
+test('a tab playing sound shows 🔊; clicking it mutes the tab (🔇) without switching to it, and it stays muted', () => {
+  const { window, tabs } = setup();
+  const a = tabs.open('https://a.test/');
+  const b = tabs.open('https://b.test/');
+  const muted = [];
+  a.webview.setAudioMuted = (m) => muted.push(m);
+  const sound = () => a.el.querySelector('.btab-sound');
+  assert.equal(sound().hidden, true);
+  tabs.setAudible(a.id, true);
+  assert.equal(sound().hidden, false);
+  assert.equal(sound().textContent, '🔊');
+  sound().click();
+  assert.deepEqual(muted, [true]);
+  assert.equal(sound().textContent, '🔇');
+  assert.equal(tabs.active().id, b.id, 'the click did not switch tabs');
+  tabs.setAudible(a.id, false);
+  assert.equal(sound().hidden, false, 'a muted tab keeps showing 🔇');
+  const e = new window.Event('did-navigate'); e.url = 'https://a.test/next'; a.webview.dispatchEvent(e);
+  assert.equal(sound().textContent, '🔇');
+  sound().click();
+  assert.deepEqual(muted, [true, false]);
+  assert.equal(sound().hidden, true);
 });

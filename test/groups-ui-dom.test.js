@@ -11,7 +11,7 @@ function setup({ saved = [], restored = Promise.resolve() } = {}) {
   global.window = window;
   global.document = window.document;
   global.confirm = () => true;
-  global.self = { PWTabGroups: require('../renderer/tab-groups') };
+  global.self = { PWTabGroups: require('../renderer/tab-groups'), PWTabMedia: require('../renderer/tab-media') };
   const { createTabs } = require('../renderer/tabs');
   const { createSavedGroups } = require('../renderer/groups-ui');
   const $ = (id) => window.document.getElementById(id);

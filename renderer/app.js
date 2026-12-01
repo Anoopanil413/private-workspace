@@ -453,6 +453,17 @@
     });
   }, true);
 
+  // ---- site icons and sound on tabs (from the main process; renderer/tab-media.js) ----
+  const tabByContents = (id) => tabs.list().find((t) => { try { return t.webview.getWebContentsId() === id; } catch { return false; } });
+  window.workspace.onTabFavicon(({ webContentsId, dataUrl }) => {
+    const t = tabByContents(webContentsId);
+    if (t) tabs.setFavicon(t.id, dataUrl);
+  });
+  window.workspace.onTabAudio(({ webContentsId, audible }) => {
+    const t = tabByContents(webContentsId);
+    if (t) tabs.setAudible(t.id, audible);
+  });
+
   // ---- tab groups (renderer/tab-groups.js): right-click a tab or a group's chip ----
   const G = PWTabGroups;
   const capital = (s) => s[0].toUpperCase() + s.slice(1);

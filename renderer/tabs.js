@@ -167,15 +167,20 @@
       closeBtn.className = 'btab-x';
       closeBtn.title = 'Close tab';
       closeBtn.textContent = '×';
-      el.append(labelEl, closeBtn);
+      // 🔊 / 🔇 (renderer/tab-media.js): shown while the page plays sound or is muted.
+      const soundBtn = document.createElement('button');
+      soundBtn.className = 'btab-sound';
+      soundBtn.hidden = true;
+      el.append(labelEl, soundBtn, closeBtn);
 
-      const tab = { id, webview, el, labelEl, title: lazy ? title : '', url, pending: lazy ? url : null, group: null, loading: false, crashed: false, shownUrl: null };
+      const tab = { id, webview, el, labelEl, soundBtn, audible: false, muted: false, title: lazy ? title : '', url, pending: lazy ? url : null, group: null, loading: false, crashed: false, shownUrl: null };
       tabs.push(tab);
       host.append(webview);
       paint(tab);
       layout();
 
-      el.addEventListener('click', (e) => { if (e.target !== closeBtn) activate(id); });
+      el.addEventListener('click', (e) => { if (e.target !== closeBtn && e.target !== soundBtn) activate(id); });
+      soundBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(id); });
       el.addEventListener('auxclick', (e) => { if (e.button === 1) close(id); });
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (onTabMenu) onTabMenu(tab, e.clientX, e.clientY); });
       el.draggable = true;
@@ -186,7 +191,14 @@
       webview.addEventListener('page-title-updated', (e) => { tab.title = e.title; changed(); });
       // A reload keeps the title: Chromium doesn't send an unchanged title again.
       // (Compared with the page last shown, not tab.url: the address bar sets that early.)
-      webview.addEventListener('did-navigate', (e) => { if (e.url !== tab.shownUrl) tab.title = ''; tab.shownUrl = e.url; tab.url = e.url; changed(); });
+      webview.addEventListener('did-navigate', (e) => {
+        // Another site: its icon comes with it (page-favicon-updated); until then none.
+        if (hostOf(e.url) !== hostOf(tab.shownUrl)) setFavicon(id, null);
+        if (e.url !== tab.shownUrl) tab.title = '';
+        tab.shownUrl = e.url;
+        tab.url = e.url;
+        changed();
+      });
       webview.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame) { tab.url = e.url; changed(); } });
       // Loading (spinner on the tab, Stop) and crashes (a message over the page).
       const state = (loading, crashed) => {
@@ -256,6 +268,43 @@
       const rest = tabs.filter((t) => !list.includes(t));
       rest.splice(at, 0, ...list);
       tabs = rest;
+    }
+
+    // ---- site icon and sound (renderer/tab-media.js) ----
+    const hostOf = (u) => { try { return new URL(u).host; } catch { return ''; } };
+    function setFavicon(tabId, dataUrl) {
+      const tab = find(tabId);
+      if (!tab) return;
+      let img = tab.el.querySelector('img.btab-icon');
+      if (!dataUrl) { if (img) img.remove(); return; }
+      if (!img) {
+        img = document.createElement('img');
+        img.className = 'btab-icon';
+        img.alt = '';
+        img.draggable = false;
+        tab.el.prepend(img);
+      }
+      img.setAttribute('src', dataUrl);
+    }
+    function paintSound(tab) {
+      const label = self.PWTabMedia.audioLabel(tab);
+      tab.soundBtn.hidden = !label;
+      tab.soundBtn.textContent = label;
+      tab.soundBtn.title = tab.muted ? 'Unmute this tab' : 'Mute this tab';
+    }
+    function setAudible(tabId, audible) {
+      const tab = find(tabId);
+      if (!tab) return;
+      tab.audible = !!audible;
+      paintSound(tab);
+    }
+    // Muting belongs to the tab: it stays muted when the page changes (as in Chrome).
+    function toggleMute(tabId) {
+      const tab = find(tabId);
+      if (!tab) return;
+      tab.muted = !tab.muted;
+      try { tab.webview.setAudioMuted(tab.muted); } catch { /* not attached yet */ }
+      paintSound(tab);
     }
 
     // ---- groups ----
@@ -512,6 +561,9 @@
       touched: () => { const t = active(); if (t && t.group) groupChanged(t.group); listChanged(); },
       groups: () => groups.map(publicGroup),
       groupTabs: (groupId) => tabsOf(groupId),
+      setFavicon,
+      setAudible,
+      toggleMute,
       createGroup,
       addToGroup,
       ungroupTab,

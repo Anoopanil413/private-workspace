@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('workspace', {
   copyText: (text) => ipcRenderer.invoke('page:copy-text', String(text)),
   copyImage: (webContentsId, x, y, src) => ipcRenderer.invoke('page:copy-image', { webContentsId, x, y, src: String(src || '') }),
   leaveFullscreen: () => ipcRenderer.invoke('page:leave-fullscreen'),
+  onTabFavicon: (fn) => ipcRenderer.on('tab:favicon', (_e, msg) => fn({
+    webContentsId: Number(msg && msg.webContentsId),
+    dataUrl: msg && typeof msg.dataUrl === 'string' && msg.dataUrl.startsWith('data:image/') ? msg.dataUrl : null,
+  })),
+  onTabAudio: (fn) => ipcRenderer.on('tab:audio', (_e, msg) => fn({ webContentsId: Number(msg && msg.webContentsId), audible: Boolean(msg && msg.audible) })),
   onPageScroll: (fn) => ipcRenderer.on('workspace-page-scroll', () => fn()),
   onWindowFocus: (fn) => ipcRenderer.on('workspace-focus', (_e, msg) => fn({ focused: Boolean(msg && msg.focused) })),
   onShortcut: (fn) => ipcRenderer.on('workspace-shortcut', (_e, msg) => fn({ action: String(msg && msg.action) })),

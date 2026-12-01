@@ -145,6 +145,10 @@ do. In a very narrow window the panel hides until there's room.
 - **← →** are greyed out when there's nowhere to go back or forward to.
 - **A crashed page** shows "This page crashed" with **Reload**, and its tab gets 💥.
 - **With many tabs**, the tab you switch to is scrolled into view in the tab bar.
+- **Site icons** show on tabs. They're fetched through the page's own session (small bitmap icons only, never SVG)
+  and never saved to disk.
+- **A tab playing sound** shows 🔊; click it to mute that tab (🔇, click again to unmute). A muted tab stays muted
+  when it goes to another page.
 - **Fullscreen video** (YouTube's ⛶ button, F in most players) fills the whole screen; Esc brings the workspace back.
 - **Ctrl+click** or middle-click on a link opens it in a new tab in the background.
 

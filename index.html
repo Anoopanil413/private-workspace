@@ -65,6 +65,11 @@
   .btab-x { border: 0; background: transparent; color: var(--muted); padding: 0 5px; border-radius: 4px; line-height: 1.4; }
   .btab-x:hover { background: var(--line); color: var(--text); border: 0; }
   .btab[hidden] { display: none; }
+  .btab-icon { width: 16px; height: 16px; flex: none; object-fit: contain; }
+  .btab.loading .btab-icon { display: none; }
+  .btab-sound { border: 0; background: transparent; padding: 0 3px; line-height: 1.2; font-size: 12px; border-radius: 4px; flex: none; }
+  .btab-sound:hover { background: var(--line); border: 0; }
+  .btab-sound[hidden] { display: none; }
   .btab, .bgroup { position: relative; }
   .btab.drop-before::after, .bgroup.drop-before::after, .btab.drop-after::after, .bgroup.drop-after::after {
     content: ''; position: absolute; top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--accent); }
@@ -403,6 +408,7 @@
 <script src="renderer/rich-editor.js"></script>
 <script src="renderer/notes-ui.js"></script>
 <script src="renderer/shortcuts.js"></script>
+<script src="renderer/tab-media.js"></script>
 <script src="renderer/tab-groups.js"></script>
 <script src="renderer/session.js"></script>
 <script src="renderer/groups-ui.js"></script>

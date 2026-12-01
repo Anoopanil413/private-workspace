@@ -35,6 +35,7 @@ const { createAdblock } = require('./lib/adblock');
 const { matchShortcut, shouldStopOnEsc, zoomActionForWheel, createZoomAccumulator } = require('./renderer/shortcuts');
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
 const { readCapped } = require('./lib/fetch-capped');
+const { faviconOk, FAVICON_MAX } = require('./renderer/tab-media');
 
 // Global shortcut that hides (and restores) every window of the app, even when
 // another app has focus.
@@ -119,6 +120,7 @@ app.on('web-contents-created', (_e, contents) => {
     forwardBrowserShortcuts(contents, type);
     if (type === 'webview') {
       tellScrolls(contents);
+      watchTabMedia(contents);
     }
     // Dark mode for websites: each new page gets its site's setting.
     contents.on('did-start-navigation', (details, url, isInPlace, isMainFrame) => {
@@ -148,6 +150,48 @@ function tellScrolls(contents) {
     if (now - last < 250) return;
     last = now;
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('workspace-page-scroll');
+  });
+}
+
+// Site icon and sound for the tab bar. The icon is fetched through the page's own session
+// (its partition, cookies, ad blocking) and handed to the host page as a data: URL, so
+// the host page never contacts sites itself. Small bitmaps only (renderer/tab-media.js).
+const FAVICON_TIMEOUT_MS = 5000;
+async function faviconDataUrl(contents, url) {
+  const dataUrl = /^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(url);
+  if (dataUrl) {
+    const size = Buffer.byteLength(dataUrl[2], 'base64');
+    return faviconOk({ contentType: dataUrl[1], size }) ? url : null;
+  }
+  if (!WEB_URL.test(url)) return null;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), FAVICON_TIMEOUT_MS);
+  try {
+    const res = await contents.session.fetch(url, { signal: stop.signal });
+    if (!res.ok) return null;
+    const type = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const bytes = await readCapped(res, FAVICON_MAX);
+    if (!bytes || !faviconOk({ contentType: type, size: bytes.length })) return null;
+    return `data:${type};base64,${bytes.toString('base64')}`;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function watchTabMedia(contents) {
+  const tell = (channel, data) => {
+    if (mainWin && !mainWin.isDestroyed() && !contents.isDestroyed()) mainWin.webContents.send(channel, { webContentsId: contents.id, ...data });
+  };
+  let latest = 0;
+  contents.on('page-favicon-updated', async (_event, favicons) => {
+    const seq = ++latest;
+    const url = (favicons || []).find((u) => /^(https?:|data:image\/)/i.test(String(u)));
+    let dataUrl = null;
+    try { dataUrl = url ? await faviconDataUrl(contents, url) : null; } catch { dataUrl = null; }
+    if (seq === latest) tell('tab:favicon', { dataUrl });
+  });
+  contents.on('audio-state-changed', (event) => {
+    const audible = typeof event?.audible === 'boolean' ? event.audible : contents.isCurrentlyAudible();
+    tell('tab:audio', { audible });
   });
 }
 
