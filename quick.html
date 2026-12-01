@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'">
+<title>Private Workspace</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #1b1b22; color: #e5e7eb; font: 14px system-ui, 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; box-sizing: border-box; border: 1px solid #34d399;
+         border-radius: 10px; -webkit-app-region: drag; }
+  b { font-size: 13px; }
+  textarea { flex: 1; resize: none; background: #111117; color: #e5e7eb; border: 1px solid #3f3f4a; border-radius: 8px;
+             padding: 8px 10px; font: inherit; outline: none; -webkit-app-region: no-drag; }
+  textarea:focus { border-color: #818cf8; }
+  small { color: #9ca3af; }
+</style>
+</head>
+<body>
+  <b>📝 Quick note</b>
+  <textarea id="text" spellcheck="true" aria-label="Quick note" placeholder="Type a note…"></textarea>
+  <small>Enter saves to “Quick notes” · Shift+Enter new line · Esc cancels · hidden from screen capture</small>
+  <script src="quick.js"></script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // Private Workspace — windows whose contents are excluded from screen capture.
 // setContentProtection(true) calls SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE),
 // so screenshots, screen-share and tracker captures do not see these windows.
-const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, safeStorage, session, webContents } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, safeStorage, screen, session, webContents } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -42,6 +42,7 @@ const { faviconOk, faviconCandidates, FAVICON_MAX } = require('./renderer/tab-me
 // Global shortcut that hides (and restores) every window of the app, even when
 // another app has focus.
 const PANIC_ACCELERATOR = 'CommandOrControl+Shift+H';
+const QUICK_NOTE_ACCELERATOR = 'CommandOrControl+Shift+Space';
 // Windows that aren't the app's own (a video's picture-in-picture, a page's dialog) are
 // hidden natively by the panic key, kept hidden while it's active (also ones that show
 // themselves meanwhile), and brought back with the rest. Native, so a hung page or a
@@ -74,10 +75,49 @@ let protectedOn = true;
 
 // Every BrowserWindow this app creates (main window, pages' pop-ups) gets protected,
 // and keeps a neutral title so page titles never reach the (captured) taskbar.
+let openingQuickNote = false;
 app.on('browser-window-created', (_e, win) => {
   win.setContentProtection(protectedOn);
   lockTitle(win);
-  panic.adopt(win); // a pop-up opened while the panic key is active stays hidden
+  // A pop-up opened while the panic key is active stays hidden; the quick note was asked
+  // for on purpose, so it shows.
+  if (!openingQuickNote) panic.adopt(win);
+});
+
+// ---- quick note from any app (quick.html, renderer/quicknote.js) ----
+// A small protected window: Enter sends the text to the host page, which adds it to the
+// "Quick notes" note; nothing else keeps it.
+let quickWin = null;
+function openQuickNote() {
+  if (quickWin && !quickWin.isDestroyed()) { quickWin.show(); quickWin.focus(); return; }
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const width = 520;
+  const height = 170;
+  openingQuickNote = true;
+  try {
+    quickWin = new BrowserWindow({
+      width, height,
+      x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 3),
+      frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+      alwaysOnTop: true, skipTaskbar: true, show: false, backgroundColor: '#1b1b22', title: 'Private Workspace',
+      webPreferences: { preload: path.join(__dirname, 'quick-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+    });
+  } finally {
+    openingQuickNote = false;
+  }
+  nativeGuard.keepShown(quickWin.getNativeWindowHandle());
+  quickWin.setAlwaysOnTop(true, 'floating');
+  quickWin.loadFile(path.join(__dirname, 'quick.html'));
+  quickWin.once('ready-to-show', () => { quickWin.show(); quickWin.focus(); });
+  quickWin.on('closed', () => { quickWin = null; });
+}
+ipcMain.on('quick:save', (event, text) => {
+  if (!quickWin || event.sender !== quickWin.webContents || typeof text !== 'string') return;
+  if (mainWin && !mainWin.isDestroyed() && text.trim()) mainWin.webContents.send('quick-note:add', { text: text.slice(0, 20000) });
+  quickWin.close();
+});
+ipcMain.on('quick:cancel', (event) => {
+  if (quickWin && event.sender === quickWin.webContents) quickWin.close();
 });
 
 // Sticky notices (warnings) stay until the user dismisses them.
@@ -967,6 +1007,10 @@ app.whenReady().then(() => {
     mainWin.webContents.once('did-finish-load', () => notifyHost(
       'Panic key Ctrl+Shift+H is used by another app, so it is unavailable.'));
   }
+  if (!globalShortcut.register(QUICK_NOTE_ACCELERATOR, openQuickNote)) {
+    mainWin.webContents.once('did-finish-load', () => notifyHost(
+      'Quick note key Ctrl+Shift+Space is used by another app, so it is unavailable.'));
+  }
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -1029,4 +1073,4 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-module.exports = { getMainWindow: () => mainWin, nativeGuard, togglePanic: () => panic.toggle() };
+module.exports = { getMainWindow: () => mainWin, nativeGuard, togglePanic: () => panic.toggle(), openQuickNote, getQuickWindow: () => quickWin };

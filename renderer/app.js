@@ -982,6 +982,13 @@
     sideNotes.toggle();
   }
 
+  // ---- quick note from any app (main.js openQuickNote; renderer/quicknote.js) ----
+  window.workspace.onQuickNote(async ({ text }) => {
+    const r = await notesUI.appendQuick(text);
+    if (r.ok) showNotice('Quick note saved to "Quick notes".', { action: { label: 'Show', onClick: () => showNoteBeside(r.id) } });
+    else showNotice(`Quick note not saved: ${r.error || 'unknown error'}.`, { sticky: true });
+  });
+
   // ---- updates (lib/updater.js): a downloaded version installs on quit, or now ----
   window.workspace.onUpdateReady(({ version }) => {
     showNotice(`Version ${version} is ready. It installs when you close the app.`, {

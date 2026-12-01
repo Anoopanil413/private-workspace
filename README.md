@@ -92,6 +92,7 @@ The usual browser keys work, also while you're typing inside a web page:
 | Ctrl+D | Add the page to quick open (its links open in a new tab, or in the tab you're on if that one is blank) |
 | Ctrl+Shift+N | Notes beside the page (open / close) |
 | Ctrl+Shift+S | Snapshot of the page (or a dragged part) into a note |
+| Ctrl+Shift+Space | Quick note, from any app |
 
 The address bar opens sites (`example.com`), local addresses (`localhost:3000`, `192.168.1.10`) and searches
 DuckDuckGo for anything else. While you type it suggests your open tabs ("Switch to tab"), quick-open links and saved
@@ -228,6 +229,11 @@ Notes are rich text: formatting shows as you type. Use the toolbar above the not
 
 Pasting from web pages, Word or Google Docs keeps bold, italic, underline, strikethrough, lists and headings;
 fonts, colours, links and scripts are removed.
+
+**Quick note from any app:** press **Ctrl+Shift+Space** anywhere (even while the panic key has the workspace
+hidden). A small note box opens on top, protected from screen capture and not in the taskbar: type, **Enter** saves
+it with the time into a note called "Quick notes" (a new one is started when it's full), **Shift+Enter** adds a
+line, **Esc** cancels. If another app already uses that key, a notice says so.
 
 **Page snapshot:** **📸** (left of the address bar) or **Ctrl+Shift+S** (also from inside a page): drag over part of
 the page, or click to snap all of it (Esc cancels). The picture goes into the note open beside the page (or a new

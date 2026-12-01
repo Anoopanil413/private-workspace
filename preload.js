@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('workspace', {
     revoke: (host) => ipcRenderer.invoke('perm:revoke', String(host)),
   },
   onTabMedia: (fn) => ipcRenderer.on('tab:media', (_e, m) => fn({ webContentsId: Number(m && m.webContentsId), video: Boolean(m && m.video), audio: Boolean(m && m.audio) })),
+  onQuickNote: (fn) => ipcRenderer.on('quick-note:add', (_e, m) => fn({ text: String((m && m.text) || '') })),
   onPageScroll: (fn) => ipcRenderer.on('workspace-page-scroll', () => fn()),
   onWindowFocus: (fn) => ipcRenderer.on('workspace-focus', (_e, msg) => fn({ focused: Boolean(msg && msg.focused) })),
   onShortcut: (fn) => ipcRenderer.on('workspace-shortcut', (_e, msg) => fn({ action: String(msg && msg.action) })),
