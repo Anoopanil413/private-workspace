@@ -15,7 +15,7 @@
   }
 
   const NEW_TAB_URL = 'about:blank';
-  const MAX_CLOSED = 20;
+  const MAX_CLOSED = 25;
 
   // What the address bar opens: a URL as typed, a host (with optional :port and path),
   // or a DuckDuckGo search. Local addresses (localhost, IPv4) use http, like browsers.
@@ -56,7 +56,15 @@
     const G = self.PWTabGroups;
     let tabs = [];
     let groups = []; // { id, name, color, collapsed, savedId, chip, nameEl, countEl }
-    const closed = []; // URLs of closed tabs, newest last (Ctrl+Shift+T)
+    // Recently closed, newest last (memory only): { kind: 'tab', url, title, closedAt }
+    // or a whole group { kind: 'group', name, color, tabs: [{ url, title }], closedAt }.
+    const closed = [];
+    let closingGroup = false; // closeGroup records one entry for the group, not one per tab
+    const isWebUrl = (u) => /^https?:\/\//i.test(u || '');
+    function remember(entry) {
+      closed.push({ ...entry, closedAt: Date.now() });
+      if (closed.length > MAX_CLOSED) closed.shift();
+    }
     let activeId = null;
     let seq = 0;
     let groupSeq = 0;
@@ -248,10 +256,7 @@
       const tab = find(id);
       if (!tab) return;
       const next = id === activeId ? neighbourOf(id) : activeId;
-      if (/^https?:\/\//i.test(tab.url)) {
-        closed.push(tab.url);
-        if (closed.length > MAX_CLOSED) closed.shift();
-      }
+      if (!closingGroup && isWebUrl(tab.url)) remember({ kind: 'tab', url: tab.url, title: tab.title });
       tabs = tabs.filter((t) => t !== tab);
       tab.el.remove();
       tab.webview.remove();
@@ -527,8 +532,31 @@
         if (next && next !== a.id) activate(next);
         else if (onNewTab) onNewTab(); else open(homeUrl);
       }
+      const g = findGroup(groupId);
+      const pages = list.filter((t) => isWebUrl(t.url)).map((t) => ({ url: t.url, title: t.title }));
+      if (g && pages.length) remember({ kind: 'group', name: g.name, color: g.color, tabs: pages });
       muted = groupId;
-      try { for (const t of list) close(t.id); } finally { muted = null; }
+      closingGroup = true;
+      try { for (const t of list) close(t.id); } finally { muted = null; closingGroup = false; }
+    }
+
+    // Opens a closed entry again: a tab, or a whole group (as a group, its first tab shown).
+    function reopenEntry(entry) {
+      if (!entry) return null;
+      if (entry.kind === 'group') {
+        const opened = entry.tabs.map((t) => open(t.url, { background: true, lazy: true, title: t.title }));
+        createGroup(opened.map((t) => t.id), { name: entry.name, color: entry.color });
+        activate(opened[0].id);
+        return opened[0];
+      }
+      return open(entry.url);
+    }
+    const closedList = () => closed.slice().reverse().map((e) => ({ ...e, tabs: e.tabs ? e.tabs.slice() : undefined }));
+    // index into closedList() (0 = newest)
+    function reopenClosed(index) {
+      const at = closed.length - 1 - index;
+      if (at < 0 || at >= closed.length) return null;
+      return reopenEntry(closed.splice(at, 1)[0]);
     }
 
     // Inline rename on the chip: Enter or leaving keeps it, Esc cancels.
@@ -576,7 +604,10 @@
       list: () => tabs.slice(),
       // Tabs not hidden in a collapsed group: what Ctrl+Tab and Ctrl+1…9 go through.
       visible,
-      reopen: () => (closed.length ? open(closed.pop()) : null),
+      // Ctrl+Shift+T: the newest closed tab, or the whole group if that was closed last.
+      reopen: () => reopenEntry(closed.pop()),
+      closedList,
+      reopenClosed,
       onChange: (fn) => { listeners.push(fn); },
       // Any change worth saving: a tab opened, closed, switched, navigated or renamed.
       onListChange: (fn) => { listListeners.push(fn); },

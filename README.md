@@ -111,9 +111,13 @@ Right-click a tab for **Reload**, **Duplicate** (a copy right after it, in its g
 A group shows as a coloured chip in front of its tabs. Click the chip to collapse the group into the chip
 (it shows how many tabs it has), and click again to expand it. Right-click the chip to **Rename**, change its
 **Colour** (8 colours), **Collapse / Expand**, **Ungroup** (its tabs stay open) or **Close group** (Ctrl+Shift+T
-reopens its tabs one by one). A group's tabs always sit together. Ctrl+Tab and Ctrl+1 … 9 skip the tabs of a
+reopens the whole group). A group's tabs always sit together. Ctrl+Tab and Ctrl+1 … 9 skip the tabs of a
 collapsed group; opening one of them expands the group. Groups, their names, colours and collapsed state come back
 with your tabs after a restart (stored encrypted with the session).
+
+**Recently closed:** **↺** (next to 🗂) lists the tabs and whole groups you closed this session, newest first;
+click one to reopen it (a group comes back as a group, with its name and colour). The list is kept in memory only
+and is empty after a restart. Ctrl+Shift+T reopens the newest one.
 
 **Dragging:** drag a tab to move it. Drop it between two tabs of a group to put it in that group, on a group's
 chip to add it to that group, or outside a group (next to it, or among other tabs) to take it out. Drag a chip to move

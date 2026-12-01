@@ -634,6 +634,52 @@
   });
   url.addEventListener('blur', closeSuggest);
 
+  // ---- recently closed tabs and groups (memory only; renderer/tabs.js closedList) ----
+  const closedBtn = byId('closed-btn');
+  const closedPop = byId('closed-pop');
+  const ago = (t) => {
+    const min = Math.floor((Date.now() - t) / 60000);
+    if (min < 1) return 'just now';
+    return min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`;
+  };
+  function closeClosedPop() { closedPop.hidden = true; closedBtn.setAttribute('aria-expanded', 'false'); }
+  function renderClosed() {
+    const head = document.createElement('b');
+    head.textContent = 'Recently closed';
+    const rows = tabs.closedList().map((entry, i) => {
+      const row = document.createElement('button');
+      row.className = 'cl-row';
+      const dot = document.createElement('span');
+      dot.className = 'cl-dot';
+      if (entry.kind === 'group') dot.style.background = G.colorHex(entry.color);
+      const label = document.createElement('span');
+      label.className = 'cl-label';
+      const n = entry.tabs ? entry.tabs.length : 0;
+      label.textContent = entry.kind === 'group'
+        ? `${entry.name} (${n} tab${n === 1 ? '' : 's'})`
+        : entry.title || entry.url.replace(/^https?:\/\//i, '');
+      const when = document.createElement('small');
+      when.textContent = ago(entry.closedAt);
+      row.append(dot, label, when);
+      row.addEventListener('click', () => { closeClosedPop(); tabs.reopenClosed(i); focusPage(); });
+      return row;
+    });
+    const empty = document.createElement('span');
+    empty.className = 'ab-sub';
+    empty.textContent = 'Nothing closed yet. Tabs and groups you close show up here until the app closes.';
+    closedPop.replaceChildren(head, ...(rows.length ? rows : [empty]));
+  }
+  closedBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!closedPop.hidden) { closeClosedPop(); return; }
+    renderClosed();
+    closedPop.hidden = false;
+    closedBtn.setAttribute('aria-expanded', 'true');
+  });
+  closedPop.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', closeClosedPop);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeClosedPop(); });
+
   // Ctrl+Shift+N: from the Notes screen it goes to the browser with the note beside it.
   function toggleSideNotes() {
     if (!browserShown()) {

@@ -200,6 +200,14 @@
   .sg-row button { padding: 3px 10px; font-size: 12px; }
   .sg-save-all { margin-top: 6px; align-self: flex-start; font-size: 12px; padding: 4px 10px; }
   .sg-save-all:disabled { opacity: .5; cursor: default; }
+  /* recently closed (renderer/app.js) */
+  .closed-pop { left: 172px; right: auto; min-width: 320px; max-width: 440px; max-height: 70vh; overflow-y: auto; }
+  .cl-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: transparent;
+            border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+  .cl-row:hover { background: var(--chip); border: 0; }
+  .cl-row .cl-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cl-row small { color: var(--muted); flex: none; }
+  .cl-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   .ctx-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 0; }
   .ctx-sep { height: 1px; background: var(--line); margin: 4px 6px; }
   .ctx-wrap { position: relative; }
@@ -312,6 +320,8 @@
       <button id="reload" title="Reload (Ctrl+R)">⟳</button>
       <button id="groups-btn" title="Saved tab groups" aria-haspopup="true" aria-expanded="false">🗂</button>
       <div id="groups-pop" class="ab-pop groups-pop" role="dialog" aria-label="Saved tab groups" hidden></div>
+      <button id="closed-btn" title="Recently closed tabs and groups (Ctrl+Shift+T reopens the newest)" aria-haspopup="true" aria-expanded="false">↺</button>
+      <div id="closed-pop" class="ab-pop closed-pop" role="dialog" aria-label="Recently closed" hidden></div>
       <input id="url" placeholder="Search or enter address" spellcheck="false" autocomplete="off" aria-autocomplete="list" aria-controls="suggest">
       <div id="suggest" class="suggest" role="listbox" aria-label="Suggestions" hidden></div>
       <button id="ab-badge" class="ab-badge" aria-haspopup="true" aria-expanded="false">🛡 <span id="ab-count">0</span></button>

@@ -192,3 +192,36 @@ test('closeOthers leaves only that tab; closeRight closes the tabs after it; reo
   assert.deepEqual(names(), ['b.test', '+']);
   assert.equal(tabs.active().id, b.id);
 });
+
+test('closed tabs and whole groups are listed newest first, and a group comes back as a group', () => {
+  const { tabs, names } = setup();
+  const [a, b, c, x] = ['a', 'b', 'c', 'x'].map((n) => tabs.open(`https://${n}.test/`));
+  tabs.open('about:blank');
+  const g = tabs.createGroup([b.id, c.id], { name: 'Bills', color: 'pink' });
+  tabs.close(a.id);
+  tabs.closeGroup(g.id);
+  const list = tabs.closedList();
+  assert.deepEqual(list.map((e) => e.kind), ['group', 'tab'], 'one entry for the whole group');
+  assert.equal(list[0].name, 'Bills');
+  assert.deepEqual(list[0].tabs.map((t) => t.url), ['https://b.test/', 'https://c.test/']);
+  assert.equal(list[1].url, 'https://a.test/');
+  assert.ok(Number.isFinite(list[0].closedAt));
+  tabs.reopenClosed(0);
+  const back = tabs.groups().find((gr) => gr.name === 'Bills');
+  assert.ok(back);
+  assert.equal(back.color, 'pink');
+  assert.deepEqual(tabs.groupTabs(back.id).map((t) => t.url), ['https://b.test/', 'https://c.test/']);
+  assert.deepEqual(tabs.closedList().map((e) => e.kind), ['tab']);
+  assert.equal(tabs.reopen().url, 'https://a.test/', 'Ctrl+Shift+T: the newest left');
+  assert.deepEqual(tabs.closedList(), []);
+  void x; void names;
+});
+
+test('the closed list keeps 25 entries and only web pages', () => {
+  const { tabs } = setup();
+  tabs.close(tabs.open('about:blank').id);
+  for (let i = 0; i < 30; i++) tabs.close(tabs.open(`https://p${i}.test/`).id);
+  const list = tabs.closedList();
+  assert.equal(list.length, 25);
+  assert.equal(list[0].url, 'https://p29.test/');
+});
