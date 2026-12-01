@@ -68,7 +68,8 @@
         { label: 'Paste as plain text', action: 'paste-plain', ...off(f.canPaste) },
       ]);
       groups.push([{ label: 'Select all', action: 'select-all', ...off(f.canSelectAll) }]);
-      if (selection.length) groups.push(selection.filter((i) => i.action !== 'copy' && !i.separator));
+      // (Never from a password field: its text doesn't go into notes.)
+      if (selection.length && p.formControlType !== 'input-password') groups.push(selection.filter((i) => i.action !== 'copy' && !i.separator));
     } else if (selection.length) {
       groups.push(selection.filter((i) => !i.separator));
     }
@@ -105,7 +106,9 @@
       if (fn) fn(item);
     }
 
-    const visibleButtons = () => [...root.querySelectorAll('button')].filter((b) => !b.closest('.ctx-sub[hidden]'));
+    // Buttons the keyboard can reach: shown and not greyed out.
+    const visibleButtons = () => [...root.querySelectorAll('button')]
+      .filter((b) => !b.closest('.ctx-sub[hidden]') && b.getAttribute('aria-disabled') !== 'true');
 
     function openSub(wrap, focusFirst) {
       for (const s of root.querySelectorAll('.ctx-sub')) if (!wrap.contains(s)) s.hidden = true;
@@ -199,7 +202,7 @@
       const maxY = (win.innerHeight || Infinity) - h - 4;
       root.style.left = `${Math.max(4, Math.min(x, maxX))}px`;
       root.style.top = `${Math.max(4, Math.min(y, maxY))}px`;
-      const first = root.querySelector('button');
+      const first = root.querySelector('button:not([aria-disabled="true"])') || root.querySelector('button');
       if (first) first.focus();
     }
 

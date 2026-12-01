@@ -32,7 +32,7 @@ const { createUpdater } = require('./lib/updater');
 const notesExport = require('./lib/notes-export');
 const { routeWindowOpen } = require('./lib/window-routing');
 const { createAdblock } = require('./lib/adblock');
-const { matchShortcut, shouldStopOnEsc, zoomActionFor } = require('./renderer/shortcuts');
+const { matchShortcut, shouldStopOnEsc, zoomActionForWheel, createZoomAccumulator } = require('./renderer/shortcuts');
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
 const { readCapped } = require('./lib/fetch-capped');
 
@@ -119,16 +119,6 @@ app.on('web-contents-created', (_e, contents) => {
     forwardBrowserShortcuts(contents, type);
     if (type === 'webview') {
       tellScrolls(contents);
-      // Ctrl + mouse wheel zooms, through the same action as Ctrl+= / Ctrl+-. Electron
-      // reports one wheel notch twice, so a repeat within 60 ms is the same notch.
-      let lastZoom = 0;
-      contents.on('zoom-changed', (_event, direction) => {
-        const now = Date.now();
-        if (now - lastZoom < 60) return;
-        lastZoom = now;
-        const action = zoomActionFor(direction);
-        if (action && mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('workspace-shortcut', { action });
-      });
     }
     // Dark mode for websites: each new page gets its site's setting.
     contents.on('did-start-navigation', (details, url, isInPlace, isMainFrame) => {
@@ -398,12 +388,27 @@ ipcMain.handle('session:save', async (event, session) => {
   }
 });
 
+// Ctrl + mouse wheel in a page (webview-preload.js sends how far): one zoom step per
+// 100 px of wheel, through the same action as Ctrl+= / Ctrl+-. Only from the app's tabs.
+const zoomWheels = new WeakMap();
+ipcMain.on('page:zoom-wheel', (event, deltaY) => {
+  const page = event.sender;
+  if (!mainWin || mainWin.isDestroyed() || page.getType() !== 'webview' || page.hostWebContents !== mainWin.webContents) return;
+  const action = zoomActionForWheel(deltaY);
+  if (!action) return;
+  let wheel = zoomWheels.get(page);
+  if (!wheel || wheel.action !== action) { wheel = { action, steps: createZoomAccumulator(100) }; zoomWheels.set(page, wheel); }
+  wheel.steps.add(deltaY);
+  if (wheel.steps.take()) mainWin.webContents.send('workspace-shortcut', { action });
+});
+
 // Right-click menu picks (renderer/context-menu.js). Only the host page may ask, and an
 // image is only copied from one of its own tabs.
-const MAX_COPY_TEXT = 8 * 1024;
+const MAX_COPY_TEXT = 2 * 1024 * 1024; // Chromium's longest URL
 ipcMain.handle('page:copy-text', async (event, text) => {
   if (event.sender !== mainWin?.webContents || typeof text !== 'string') return false;
-  try { await clipboard.writeText(text.slice(0, MAX_COPY_TEXT)); return true; } catch { return false; }
+  if (text.length > MAX_COPY_TEXT) return false; // never a cut-off (broken) link
+  try { await clipboard.writeText(text); return true; } catch { return false; }
 });
 // The image is fetched again through the page's own session (its cookies) and put on
 // the clipboard as PNG: copyImageAt leaves the clipboard empty in Electron 44. At most

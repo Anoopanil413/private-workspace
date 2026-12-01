@@ -140,3 +140,32 @@ test('createMenu draws disabled items greyed out and never picks them', () => {
   reload.click();
   assert.deepEqual(picked, ['reload']);
 });
+
+test('pageMenu: no "Add to note" in a password field', () => {
+  const items = pageMenu(params({ isEditable: true, selectionText: 'secret', formControlType: 'input-password' }), ctx());
+  assert.ok(!labels(items).includes('Add to note'));
+  assert.ok(!items.some((i) => i.action === 'add'));
+});
+
+test('createMenu: the first enabled item gets focus, and arrow keys skip greyed-out items', () => {
+  const { window } = new JSDOM('<!doctype html><body><div id="m" hidden></div></body>');
+  const root = window.document.getElementById('m');
+  const menu = createMenu(root);
+  menu.show([
+    { label: 'No spelling suggestions', disabled: true },
+    { separator: true },
+    { label: 'Undo', action: 'undo', disabled: true },
+    { label: 'Cut', action: 'cut' },
+    { label: 'Copy', action: 'copy', disabled: true },
+    { label: 'Paste', action: 'paste' },
+  ], 1, 1, () => {});
+  const focused = () => window.document.activeElement.textContent;
+  assert.equal(focused(), 'Cut');
+  const press = (key) => window.document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+  press('ArrowDown');
+  assert.equal(focused(), 'Paste');
+  press('ArrowDown');
+  assert.equal(focused(), 'Cut', 'wraps round, still skipping greyed-out items');
+  press('ArrowUp');
+  assert.equal(focused(), 'Paste');
+});

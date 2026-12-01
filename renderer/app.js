@@ -155,12 +155,17 @@
   // Esc in the app (not while typing) stops the shown page while it loads.
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
-    if (e.target.closest && e.target.closest('input, textarea, [contenteditable="true"], dialog')) return;
     const t = tabs.active();
-    let loadingPage = false;
-    try { loadingPage = !!(t && t.webview.isLoadingMainFrame()); } catch {}
-    if (loadingPage) { try { t.webview.stop(); } catch {} }
-  });
+    let loadingMainFrame = false;
+    try { loadingMainFrame = !!(t && t.webview.isLoadingMainFrame()); } catch {}
+    const stops = PWShortcuts.hostEscStops({
+      browserShown: browserShown(),
+      overlayOpen: !!document.querySelector('.ab-pop:not([hidden]), #ctx-menu:not([hidden]), .side-notes.picker-open, dialog[open]'),
+      typing: !!(e.target.closest && e.target.closest('input, textarea, [contenteditable="true"]')),
+      loadingMainFrame,
+    });
+    if (stops) { try { t.webview.stop(); } catch {} }
+  }, true); // before pop-overs close themselves on Esc, so an open one is still seen
 
   // ---- keyboard shortcuts (renderer/shortcuts.js) ----
   const browserPanel = document.getElementById('panel-browser');
@@ -400,7 +405,9 @@
       case 'paste-plain': safely(() => w.pasteAndMatchStyle()); return;
       case 'select-all': safely(() => w.selectAll()); return;
       case 'open-link': case 'open-image': tabs.open(item.url, { background: true }); return;
-      case 'copy-link': case 'copy-image-url': window.workspace.copyText(item.url); return;
+      case 'copy-link': case 'copy-image-url':
+        if (!(await window.workspace.copyText(item.url))) showNotice('Could not copy this address.');
+        return;
       case 'copy-image': {
         let ok = false;
         try { ok = await window.workspace.copyImage(w.getWebContentsId(), 0, 0, params.srcURL); } catch {}

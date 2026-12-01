@@ -30,6 +30,16 @@ contextBridge.executeInMainWorld({
 
 window.addEventListener('__workspace-print', () => ipcRenderer.invoke('workspace-print'));
 
+// Ctrl + mouse wheel zooms the page (Electron itself doesn't). Measured here because only
+// the page sees how far the wheel moved. Real input only, and not when the page uses
+// Ctrl+wheel itself (maps cancel it); checked after the page's own handlers have run.
+window.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey || !e.isTrusted) return;
+  const lines = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1; // lines / pages to pixels
+  const deltaY = e.deltaY * lines;
+  setTimeout(() => { if (!e.defaultPrevented) ipcRenderer.send('page:zoom-wheel', deltaY); }, 0);
+}, { passive: true });
+
 let picking = false;
 
 window.addEventListener('click', async (e) => {

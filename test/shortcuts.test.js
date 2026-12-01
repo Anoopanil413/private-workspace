@@ -92,9 +92,33 @@ test('shouldStopOnEsc: plain Esc stops a page only while it loads', () => {
   assert.equal(shouldStopOnEsc(key('x'), true), false);
 });
 
-test('zoomActionFor: Ctrl+wheel (Electron zoom-changed) maps to the zoom keys', () => {
-  const { zoomActionFor } = require('../renderer/shortcuts');
-  assert.equal(zoomActionFor('in'), 'zoom-in');
-  assert.equal(zoomActionFor('out'), 'zoom-out');
-  assert.equal(zoomActionFor('sideways'), null);
+test('zoomActionForWheel: Ctrl + wheel up zooms in, down zooms out (DOM deltaY)', () => {
+  const { zoomActionForWheel } = require('../renderer/shortcuts');
+  assert.equal(zoomActionForWheel(-120), 'zoom-in');
+  assert.equal(zoomActionForWheel(120), 'zoom-out');
+  assert.equal(zoomActionForWheel(0), null);
+  assert.equal(zoomActionForWheel('x'), null);
+});
+
+test('hostEscStops: Esc in the app stops a loading page only when nothing else wants that Esc', () => {
+  const { hostEscStops } = require('../renderer/shortcuts');
+  const base = { browserShown: true, overlayOpen: false, typing: false, loadingMainFrame: true };
+  assert.equal(hostEscStops(base), true);
+  assert.equal(hostEscStops({ ...base, overlayOpen: true }), false, 'Esc closes the pop-over only');
+  assert.equal(hostEscStops({ ...base, browserShown: false }), false, 'Notes screen: leave the hidden page alone');
+  assert.equal(hostEscStops({ ...base, typing: true }), false);
+  assert.equal(hostEscStops({ ...base, loadingMainFrame: false }), false);
+});
+
+test('createZoomAccumulator: one zoom step per mouse notch, and a touchpad has to travel as far', () => {
+  const { createZoomAccumulator } = require('../renderer/shortcuts');
+  const z = createZoomAccumulator(100);
+  z.add(120); // a mouse notch
+  assert.equal(z.take(), true);
+  assert.equal(z.take(), false, 'Electron reports the notch twice: the second is ignored');
+  for (let i = 0; i < 9; i++) z.add(10); // a touchpad: small steps
+  assert.equal(z.take(), false);
+  z.add(-15); // direction doesn't matter, distance does
+  assert.equal(z.take(), true);
+  assert.equal(z.take(), false);
 });
