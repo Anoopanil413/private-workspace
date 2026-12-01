@@ -17,6 +17,17 @@ contextBridge.executeInMainWorld({
     // window.print() opens the Windows print dialog, which is hosted by explorer.exe and
     // cannot be protected. Ask the preload (via a DOM event) to save a PDF instead.
     window.print = function print() { window.dispatchEvent(new CustomEvent('__workspace-print')); };
+    // A plain window.open() would become a workspace tab, and a tab can't hand the page a
+    // window handle (window.open returns null). Same-site scripts often need that handle
+    // (e.g. to postMessage a PDF's address to the viewer they opened), so ask for a
+    // protected pop-up instead. Links and cross-site opens still go to tabs.
+    const open = window.open;
+    window.open = function (url, target, features) {
+      let sameSite = false;
+      try { sameSite = url != null && url !== '' && new URL(String(url), location.href).origin === location.origin; } catch {}
+      if (sameSite && !features) features = 'popup';
+      return open.call(this, url, target, features);
+    };
     const proto = HTMLInputElement.prototype;
     if (proto.showPicker) {
       const orig = proto.showPicker;
