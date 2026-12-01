@@ -165,7 +165,8 @@ The first time a site wants your camera or microphone (Meet, Teams, Zoom on the 
 **Block**, **Allow once** (until that tab leaves the site) or **Always for this site**. A tab shows 🎥 / 🎙 while it
 uses them. On a site you allowed, **🎥** next to the address bar shows that it's allowed, with **Block from now on**
 and the list of all sites you allowed (**Remove** takes one back). Screen sharing by sites stays off: Windows' picker
-for it can't be hidden from capture.
+for it can't be hidden from capture, and so does a site's request to capture the whole screen or the PC's sound,
+even on a site you allowed. An embedded frame from another site counts as that other site (it asks for itself).
 
 ## Reading view
 
@@ -222,7 +223,8 @@ fonts, colours, links and scripts are removed.
 
 **Images:** paste or drop a picture or screenshot into a note, or right-click an image on a page → **Add image to
 note**. Images are shrunk (longest side 1600 px, WebP; at most 3 MB each) and stored inside the note, so they're
-encrypted with it and go into `.pwnotes` exports; a `.txt` export shows `[image]`. Images from the web are never
+encrypted with it and go into `.pwnotes` exports; a `.txt` export shows `[image]`. A note can hold up to 15 MB;
+past that the app says so instead of adding more (start a new note). Imports take files up to 200 MB. Images from the web are never
 linked, only copied in (remote image addresses and SVGs are always removed). Notes written in Markdown by older versions are converted
 to formatted notes the first time they open.
 

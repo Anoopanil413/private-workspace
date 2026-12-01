@@ -61,8 +61,9 @@
     const closed = [];
     let closingGroup = false; // closeGroup records one entry for the group, not one per tab
     const isWebUrl = (u) => /^https?:\/\//i.test(u || '');
+    let closedSeq = 0;
     function remember(entry) {
-      closed.push({ ...entry, closedAt: Date.now() });
+      closed.push({ ...entry, id: `c${++closedSeq}`, closedAt: Date.now() });
       if (closed.length > MAX_CLOSED) closed.shift();
     }
     let activeId = null;
@@ -282,17 +283,26 @@
       activate(copy.id);
       return copy;
     }
+    // Closes these tabs; a group whose tabs are all among them closes like Close group (one
+    // entry in the closed list, and its saved copy left as it was).
+    function closeMany(list) {
+      for (const g of groups.slice()) {
+        const own = tabsOf(g.id);
+        if (own.length && own.every((t) => list.includes(t))) closeGroup(g.id);
+      }
+      for (const t of list) if (find(t.id)) close(t.id);
+    }
     function closeOthers(tabId) {
       if (!find(tabId)) return;
       activate(tabId);
-      for (const t of tabs.filter((x) => x.id !== tabId)) close(t.id);
+      closeMany(tabs.filter((x) => x.id !== tabId));
     }
     function closeRight(tabId) {
       const t = find(tabId);
       if (!t) return;
       const right = tabs.slice(tabs.indexOf(t) + 1);
       if (right.includes(active())) activate(tabId);
-      for (const x of right) close(x.id);
+      closeMany(right);
     }
 
     // Moves `list` (keeping its order) to position `at` of the order without them.
@@ -565,11 +575,11 @@
       return open(entry.url);
     }
     const closedList = () => closed.slice().reverse().map((e) => ({ ...e, tabs: e.tabs ? e.tabs.slice() : undefined }));
-    // index into closedList() (0 = newest)
-    function reopenClosed(index) {
-      const at = closed.length - 1 - index;
-      if (at < 0 || at >= closed.length) return null;
-      return reopenEntry(closed.splice(at, 1)[0]);
+    // By the entry's id (from closedList), so a list that changed meanwhile can't reopen
+    // the wrong one.
+    function reopenClosed(entryId) {
+      const at = closed.findIndex((e) => e.id === entryId);
+      return at === -1 ? null : reopenEntry(closed.splice(at, 1)[0]);
     }
 
     // Inline rename on the chip: Enter or leaving keeps it, Esc cancels.

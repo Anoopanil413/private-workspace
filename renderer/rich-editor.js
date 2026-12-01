@@ -53,7 +53,22 @@
     return { html: `<img src="${dataUrl}" alt="">` };
   }
 
-  function createRichEditor({ editor, toolbar, onChange, onNotice = () => {} }) {
+  function createRichEditor({ editor, toolbar, onChange, onNotice = () => {}, maxHtml = Infinity }) {
+    let generation = 0; // which note is shown: changes with setHtml
+    const fits = (html) => editor.innerHTML.length + html.length <= maxHtml;
+    const tooBig = () => onNotice('This note is too big for more (15 MB). Start a new note for more images.');
+    // Pasted HTML may carry data: images from elsewhere; ones over the image limit are left out.
+    function dropBigImages(clean) {
+      if (!/<img/i.test(clean)) return clean;
+      const t = document.createElement('template');
+      t.innerHTML = clean;
+      let dropped = 0;
+      for (const img of t.content.querySelectorAll('img')) {
+        if ((img.getAttribute('src') || '').length * 0.75 > MAX_IMAGE_DATA) { img.remove(); dropped++; }
+      }
+      if (dropped) onNotice('A large image in what you pasted was left out. Paste the image itself to add it (it gets shrunk).');
+      return t.innerHTML;
+    }
     const RT = self.PWRichText;
     const sel = () => window.getSelection();
     let plainPaste = false;
@@ -265,9 +280,12 @@
 
     // Pasted or dropped image files go in shrunk, at the caret.
     async function insertImages(files) {
+      const shown = generation;
       for (const f of files) {
         const img = await noteImage(f);
         if (img.error) { onNotice(`Image not added: ${img.error}.`); continue; }
+        if (generation !== shown) { onNotice('Image not added: another note was opened while it was being prepared.'); return; }
+        if (!fits(img.html)) { tooBig(); break; }
         exec('insertHTML', RT.sanitizeHtml(img.html));
         scrub();
       }
@@ -280,7 +298,9 @@
       if (images.length) { insertImages(images); plainPaste = false; return; }
       const html = e.clipboardData.getData('text/html');
       const text = e.clipboardData.getData('text/plain');
-      if (html && !plainPaste) exec('insertHTML', RT.sanitizeHtml(html));
+      const clean = html && !plainPaste ? dropBigImages(RT.sanitizeHtml(html)) : null;
+      if (!fits(clean || text || '')) { tooBig(); plainPaste = false; return; }
+      if (clean) exec('insertHTML', clean);
       else if (text) exec('insertText', text);
       plainPaste = false;
       scrub();
@@ -306,7 +326,9 @@
       if (!html && !text) return;
       const r = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
       if (r) { sel().removeAllRanges(); sel().addRange(r); }
-      if (html) exec('insertHTML', RT.sanitizeHtml(html)); else exec('insertText', text);
+      const clean = html ? dropBigImages(RT.sanitizeHtml(html)) : null;
+      if (!fits(clean || text)) { tooBig(); return; }
+      if (clean) exec('insertHTML', clean); else exec('insertText', text);
       scrub();
       changed();
     });
@@ -315,6 +337,7 @@
 
     return {
       setHtml(html) {
+        generation++;
         editor.innerHTML = RT.sanitizeHtml(html || '');
         refreshPlaceholder();
         paintState();

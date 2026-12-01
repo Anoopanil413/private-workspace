@@ -21,7 +21,8 @@
     if (doc.head) doc.head.prepend(base);
     if (isProbablyReaderable && !isProbablyReaderable(doc)) return null;
     let article = null;
-    try { article = new Readability(doc).parse(); } catch { return null; }
+    // A huge page is refused rather than freezing the app while it's parsed.
+    try { article = new Readability(doc, { maxElemsToParse: 20000 }).parse(); } catch { return null; }
     if (!article || !article.content || String(article.textContent || '').trim().length < MIN_TEXT) return null;
     return {
       title: String(article.title || '').trim(),

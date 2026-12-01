@@ -190,3 +190,8 @@ test('pageMenu: an image can be added to a note: the note beside the page, recen
   assert.deepEqual(sub.map((i) => `${i.action}:${i.noteId}`), ['add-image:n1', 'add-image:null']);
   assert.equal(byLabel(items, 'Add image to "Flat"').action, 'add-image');
 });
+
+test('pageMenu: no "Add image to note" for blob: images (the app can\'t fetch those)', () => {
+  const items = pageMenu(params({ mediaType: 'image', srcURL: 'blob:https://x.test/123' }), ctx());
+  assert.deepEqual(labels(items), ['Copy image']);
+});

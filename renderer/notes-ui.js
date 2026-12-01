@@ -40,6 +40,7 @@
       toolbar: $('#notes-format'),
       onChange: onEdit,
       onNotice,
+      maxHtml: N.MAX_BODY,
     });
 
     async function saveNow() {
@@ -298,10 +299,14 @@
       if (loadFailed) return { ok: false, error: 'your notes could not be opened, so nothing was added' };
       const clean = PWRichText.sanitizeHtml(html);
       let note = noteId ? data.notes.find((n) => n.id === noteId) : null;
+      const tooBig = { ok: false, error: 'the note would be too big to save (15 MB), so nothing was added; try a new note' };
       if (note && note.id === activeId) {
+        if (editor.getHtml().length + clean.length > N.MAX_BODY) return tooBig;
         editor.appendHtml(clean); // saved like typing; the status line shows the result
         return { ok: true, ...activeNote() };
       }
+      if ((note ? note.body.length : 0) + clean.length > N.MAX_BODY) return tooBig;
+      const before = data;
       const now = Date.now();
       if (note) {
         note = { ...note, body: note.body + clean, format: 'html', updated: now };
@@ -312,6 +317,7 @@
       }
       renderList();
       const result = await saveNow();
+      if (!result || !result.ok) { data = before; renderList(); } // not kept unsaved
       return { ok: !!(result && result.ok), error: result && result.error, id: note.id, title: N.noteTitle(note) };
     }
 

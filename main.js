@@ -35,7 +35,7 @@ const { createAdblock } = require('./lib/adblock');
 const { matchShortcut, shouldStopOnEsc, zoomActionForWheel, createZoomAccumulator } = require('./renderer/shortcuts');
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
 const { readCapped } = require('./lib/fetch-capped');
-const { validatePerms, emptyPerms, permFor, setPerm, mediaKinds, hostOf: permHostOf } = require('./lib/site-perms');
+const { validatePerms, emptyPerms, permFor, setPerm, mediaKinds, requestHost, mediaVerdict, hostOf: permHostOf } = require('./lib/site-perms');
 const { validateZoomPrefs, emptyZoomPrefs, zoomFor, setSiteZoom, hostOf: zoomHostOf } = require('./lib/site-zoom');
 const { faviconOk, faviconCandidates, FAVICON_MAX } = require('./renderer/tab-media');
 
@@ -365,60 +365,89 @@ function notifyWhenReady(message) {
 // ---- camera and microphone, per site (lib/site-perms.js) ----
 // A site's request waits for an answer in the app's own bar (renderer/app.js): Block,
 // Allow once (this tab, until it leaves the site) or Always (stored encrypted).
-// Screen sharing (display-capture) stays refused: its picker can't be protected.
+// Only real camera/microphone requests are ever asked about: screen and system-audio
+// capture (which Electron reports as 'media' with no types) and display-capture are
+// refused outright, also for allowed sites. The site is the frame's own origin, never
+// the tab's, so an embedded frame can't borrow the page's permission.
 let permStore = null;
 let permPrefs = emptyPerms();
-const allowedOnce = new Map(); // webContents id -> host allowed for that tab
-const pendingPerms = new Map(); // request id -> { callback, wcId, host }
+const allowedOnce = new Map(); // webContents id -> Set of hosts allowed once in that tab
+const pendingPerms = new Map(); // request id -> { callbacks: [fn], wcId, host }
 let permSeq = 0;
 const isAppTab = (wc) => !!wc && !wc.isDestroyed() && wc.getType() === 'webview' && !!mainWin && wc.hostWebContents === mainWin.webContents;
 function mediaAllowed(wc, host) {
-  return !!host && (permFor(permPrefs, host) === 'allow' || (wc && allowedOnce.get(wc.id) === host));
+  return !!host && (permFor(permPrefs, host) === 'allow' || !!(wc && allowedOnce.get(wc.id)?.has(host)));
 }
 function settlePending(match, granted) {
   for (const [id, p] of pendingPerms) {
     if (!match(p)) continue;
     pendingPerms.delete(id);
-    p.callback(granted);
+    for (const cb of p.callbacks) cb(granted);
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('perm:cancel', { id });
   }
 }
-// A tab that leaves the site (or closes) loses "Allow once" and any open question.
+// Camera / microphone live in a tab, per frame (webview-preload.js reports them); the
+// tab shows 🎥 🎙 while any frame has a live track.
+const mediaLive = new Map(); // webContents id -> Map(frame key -> { video, audio })
+function tellMedia(contents) {
+  if (!mainWin || mainWin.isDestroyed() || contents.isDestroyed()) return;
+  let video = false;
+  let audio = false;
+  for (const s of (mediaLive.get(contents.id) || new Map()).values()) { video = video || s.video; audio = audio || s.audio; }
+  mainWin.webContents.send('tab:media', { webContentsId: contents.id, video, audio });
+}
+// A tab that loads a new page refuses its open questions; leaving the site (or closing)
+// also ends "Allow once"; live camera/mic marks are reset with the page that had them.
 function watchTabPerms(contents) {
   contents.on('did-navigate', (_event, url) => {
     const host = permHostOf(url);
-    if (allowedOnce.has(contents.id) && allowedOnce.get(contents.id) !== host) allowedOnce.delete(contents.id);
-    settlePending((p) => p.wcId === contents.id && p.host !== host, false);
+    const once = allowedOnce.get(contents.id);
+    if (once && !once.has(host)) allowedOnce.delete(contents.id);
+    settlePending((p) => p.wcId === contents.id, false);
+    mediaLive.delete(contents.id);
+    tellMedia(contents);
   });
+  contents.on('did-frame-navigate', (_event, _url, _code, _status, isMainFrame, processId, routingId) => {
+    if (isMainFrame) return;
+    mediaLive.get(contents.id)?.delete(`${processId}:${routingId}`);
+    tellMedia(contents);
+  });
+  contents.on('render-process-gone', () => { mediaLive.delete(contents.id); tellMedia(contents); });
   contents.once('destroyed', () => {
     allowedOnce.delete(contents.id);
+    mediaLive.delete(contents.id);
     settlePending((p) => p.wcId === contents.id, false);
   });
 }
 function askForMedia(wc, permission, callback, details) {
   if (ALLOWED_PERMISSIONS.has(permission)) { callback(true); return; }
   if (permission !== 'media' || !isAppTab(wc)) { callback(false); return; }
-  const host = permHostOf(details && (details.requestingUrl || details.securityOrigin)) || permHostOf(wc.getURL());
-  if (!host) { callback(false); return; }
-  if (mediaAllowed(wc, host)) { callback(true); return; }
+  const kinds = mediaKinds(details);
+  const host = requestHost(details);
+  const verdict = mediaVerdict({ kinds, host, allowed: mediaAllowed(wc, host) });
+  if (verdict !== 'ask') { callback(verdict === 'allow'); return; }
+  // One question per tab and site: repeated requests wait for the same answer.
+  for (const p of pendingPerms.values()) {
+    if (p.wcId === wc.id && p.host === host) { p.callbacks.push(callback); return; }
+  }
   const id = ++permSeq;
-  pendingPerms.set(id, { callback, wcId: wc.id, host });
-  mainWin.webContents.send('perm:ask', { id, webContentsId: wc.id, host, kinds: mediaKinds(details) });
+  pendingPerms.set(id, { callbacks: [callback], wcId: wc.id, host });
+  mainWin.webContents.send('perm:ask', { id, webContentsId: wc.id, host, kinds });
 }
 ipcMain.handle('perm:answer', async (event, { id, choice } = {}) => {
   if (event.sender !== mainWin?.webContents) return false;
   const p = pendingPerms.get(id);
   if (!p) return false;
   pendingPerms.delete(id);
+  const granted = choice === 'always' || choice === 'once';
   if (choice === 'always' && permStore) {
     permPrefs = setPerm(permPrefs, p.host, 'allow');
     permStore.save(permPrefs).catch(() => {});
   } else if (choice === 'once') {
-    allowedOnce.set(p.wcId, p.host);
+    if (!allowedOnce.has(p.wcId)) allowedOnce.set(p.wcId, new Set());
+    allowedOnce.get(p.wcId).add(p.host);
   }
-  p.callback(choice === 'always' || choice === 'once');
-  // Other requests from the same tab and site waiting behind this one get the same answer.
-  settlePending((q) => q.wcId === p.wcId && q.host === p.host, choice === 'always' || choice === 'once');
+  for (const cb of p.callbacks) cb(granted);
   return true;
 });
 ipcMain.handle('perm:state', (event, url) => {
@@ -429,22 +458,29 @@ ipcMain.handle('perm:state', (event, url) => {
 ipcMain.handle('perm:revoke', async (event, host) => {
   if (event.sender !== mainWin?.webContents || typeof host !== 'string') return false;
   permPrefs = setPerm(permPrefs, host, null);
-  for (const [wcId, h] of allowedOnce) if (h === host) allowedOnce.delete(wcId);
+  for (const hosts of allowedOnce.values()) hosts.delete(host);
   try { await permStore?.save(permPrefs); return true; } catch { return false; }
 });
-// Live camera / microphone in a tab (webview-preload.js reports them) -> 🎥 🎙 on the tab.
 ipcMain.on('media:live', (event, { video, audio } = {}) => {
-  if (!isAppTab(event.sender) || !mainWin) return;
-  mainWin.webContents.send('tab:media', { webContentsId: event.sender.id, video: !!video, audio: !!audio });
+  const contents = event.sender;
+  if (!isAppTab(contents)) return;
+  const frame = event.senderFrame;
+  const key = frame ? `${frame.processId}:${frame.routingId}` : 'main';
+  if (!mediaLive.has(contents.id)) mediaLive.set(contents.id, new Map());
+  if (video || audio) mediaLive.get(contents.id).set(key, { video: !!video, audio: !!audio });
+  else mediaLive.get(contents.id).delete(key);
+  tellMedia(contents);
 });
 
 function setupSession() {
   const ses = session.fromPartition(PARTITION);
   ses.setPermissionRequestHandler(askForMedia);
-  ses.setPermissionCheckHandler((wc, permission, origin) => {
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => {
     if (ALLOWED_PERMISSIONS.has(permission)) return true;
-    if (permission !== 'media' || (wc && !isAppTab(wc))) return false;
-    return mediaAllowed(wc, permHostOf(origin) || (wc && permHostOf(wc.getURL())));
+    if (permission !== 'media' || !isAppTab(wc)) return false;
+    // Only camera or microphone checks, for the asking frame's own site.
+    if (details && details.mediaType && details.mediaType !== 'video' && details.mediaType !== 'audio') return false;
+    return mediaAllowed(wc, permHostOf(origin) || requestHost(details));
   });
   permStore = createSecureStore({
     file: path.join(app.getPath('userData'), 'site-perms.enc'),
@@ -776,7 +812,8 @@ ipcMain.handle('notes:export', async (event, { kind, password } = {}) => {
 
 // Import: the Open dialog is shown from this process, so native-guard protects it.
 // Picked files wait here (by token) for the password, for at most 5 minutes.
-const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
+// Notes may hold images (up to 15 MB a note), and .pwnotes is about 1.4x the notes' size.
+const MAX_IMPORT_BYTES = 200 * 1024 * 1024;
 const pendingImports = new Map();
 
 ipcMain.handle('notes:pick-import', async (event) => {
@@ -793,7 +830,7 @@ ipcMain.handle('notes:pick-import', async (event) => {
   }
   const sizes = await Promise.all(filePaths.map(async (p) => (await fs.promises.stat(p)).size));
   if (sizes.reduce((a, b) => a + b, 0) > MAX_IMPORT_BYTES) {
-    notifyHost('Those files are too large to import (limit 20 MB).');
+    notifyHost('Those files are too large to import (limit 200 MB).');
     return null;
   }
   const files = await Promise.all(filePaths.map(async (p) => ({ name: path.basename(p), bytes: await fs.promises.readFile(p) })));

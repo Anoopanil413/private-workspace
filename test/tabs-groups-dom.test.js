@@ -206,7 +206,7 @@ test('closed tabs and whole groups are listed newest first, and a group comes ba
   assert.deepEqual(list[0].tabs.map((t) => t.url), ['https://b.test/', 'https://c.test/']);
   assert.equal(list[1].url, 'https://a.test/');
   assert.ok(Number.isFinite(list[0].closedAt));
-  tabs.reopenClosed(0);
+  tabs.reopenClosed(list[0].id);
   const back = tabs.groups().find((gr) => gr.name === 'Bills');
   assert.ok(back);
   assert.equal(back.color, 'pink');
@@ -224,4 +224,30 @@ test('the closed list keeps 25 entries and only web pages', () => {
   const list = tabs.closedList();
   assert.equal(list.length, 25);
   assert.equal(list[0].url, 'https://p29.test/');
+});
+
+test('Close other tabs / Close tabs to the right close whole groups like Close group (one entry, no shrinking reports)', () => {
+  const { tabs } = setup();
+  const [x, a, b, c, y] = ['x', 'a', 'b', 'c', 'y'].map((n) => tabs.open(`https://${n}.test/`));
+  const g = tabs.createGroup([a.id, b.id, c.id], { name: 'Bills', color: 'pink' });
+  const reports = [];
+  tabs.onGroupChange((group, list) => { if (group.id === g.id) reports.push(list.length); });
+  tabs.closeOthers(x.id);
+  assert.deepEqual(reports, [0], 'the group reports once, when it is gone');
+  const list = tabs.closedList();
+  assert.deepEqual(list.map((e) => e.kind).sort(), ['group', 'tab']);
+  assert.equal(list.find((e) => e.kind === 'group').tabs.length, 3);
+  void y;
+});
+
+test('reopenClosed takes the entry\'s id, so a list that changed meanwhile still reopens the right one', () => {
+  const { tabs } = setup();
+  const [a, b, c] = ['a', 'b', 'c'].map((n) => tabs.open(`https://${n}.test/`));
+  tabs.close(a.id);
+  const shown = tabs.closedList(); // the pop-over was drawn now: [a]
+  tabs.close(b.id); // then another tab was closed: [b, a]
+  const back = tabs.reopenClosed(shown[0].id);
+  assert.equal(back.url, 'https://a.test/');
+  assert.deepEqual(tabs.closedList().map((e) => e.url), ['https://b.test/']);
+  void c;
 });

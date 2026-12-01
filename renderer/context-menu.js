@@ -69,7 +69,8 @@
         ...(web ? [{ label: 'Copy image address', action: 'copy-image-url', url: p.srcURL },
           { label: 'Save image', action: 'save-image', url: p.srcURL }] : []),
       ]);
-      groups.push(noteTargets(ctx, 'add-image', 'image '));
+      // (Only images the app can fetch again: web addresses and data: images.)
+      if (web || /^data:image\//i.test(p.srcURL)) groups.push(noteTargets(ctx, 'add-image', 'image '));
     }
     const selection = selectionMenu({ selectionText: p.selectionText, sideNote: ctx.sideNote, recent: ctx.recent });
     if (p.isEditable) {

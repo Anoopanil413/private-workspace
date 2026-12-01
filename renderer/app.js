@@ -388,7 +388,9 @@
   });
   // ---- right-click on selected page text: copy, or add it to a note (renderer/clip.js) ----
   const ctxMenu = PWContextMenu.createMenu(byId('ctx-menu'));
-  tabs.onChange(() => ctxMenu.hide());
+  // Close it when another tab is shown (not when the shown page loads or retitles).
+  let menuTabShown = null;
+  tabs.onChange((t) => { if (t !== menuTabShown) ctxMenu.hide(); menuTabShown = t; });
   window.workspace.onPageScroll(() => ctxMenu.hide());
   document.addEventListener('wheel', () => ctxMenu.hide(), { passive: true });
   const noteBeside = () => (sideNotes.isShown() ? notesUI.activeNote() : null);
@@ -672,9 +674,20 @@
   window.workspace.perm.onAsk((ask) => {
     permAsks.set(ask.webContentsId, [...(permAsks.get(ask.webContentsId) || []), ask]);
     const asking = tabs.list().find((t) => wcIdOf(t) === ask.webContentsId);
-    if (asking && asking !== tabs.active()) {
-      showNotice(`${ask.host} (in another tab) wants to use your ${kindsText(ask.kinds)}.`, {
-        sticky: true, action: { label: 'Show', onClick: () => tabs.activate(asking.id) },
+    const showAsking = () => {
+      const t = tabs.list().find((x) => wcIdOf(x) === ask.webContentsId);
+      if (!t) return;
+      if (!browserShown()) document.querySelector('.tab[data-panel="browser"]').click();
+      tabs.activate(t.id);
+    };
+    if (asking && asking === tabs.active() && fullscreen.isOn()) {
+      // The bar can't show over a fullscreen page: leave fullscreen so the question is seen.
+      try { asking.webview.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => {}); } catch {}
+      window.workspace.leaveFullscreen();
+    }
+    if (asking && (asking !== tabs.active() || !browserShown())) {
+      showNotice(`${ask.host} (${asking === tabs.active() ? 'in the browser' : 'in another tab'}) wants to use your ${kindsText(ask.kinds)}.`, {
+        action: { label: 'Show', onClick: showAsking },
       });
     }
     paintPermBar();
@@ -684,7 +697,7 @@
     const id = Number(permBar.dataset.id);
     dropAsk(id);
     await window.workspace.perm.answer(id, choice);
-    refreshCamBadge();
+    refreshCamBadge(true);
   }
   byId('perm-block').addEventListener('click', () => answerPerm('block'));
   byId('perm-once').addEventListener('click', () => answerPerm('once'));
@@ -695,9 +708,13 @@
   });
   // 🎥 in the address bar: this site may use the camera/microphone (or is using them).
   let camState = null;
-  async function refreshCamBadge() {
+  let camKey = '';
+  async function refreshCamBadge(force = false) {
     const t = tabs.active();
-    if (!t) { camBtn.hidden = true; return; }
+    if (!t) { camBtn.hidden = true; camKey = ''; return; }
+    const key = `${t.id}|${t.url}|${t.media && t.media.video}|${t.media && t.media.audio}`;
+    if (!force && key === camKey) return;
+    camKey = key;
     try { camState = await window.workspace.perm.state(t.url); } catch { camState = null; }
     if (tabs.active() !== t) return;
     camBtn.hidden = !((camState && camState.always) || (t.media && (t.media.video || t.media.audio)));
@@ -716,7 +733,7 @@
     if (camState && camState.always) {
       const block = document.createElement('button');
       block.textContent = 'Block from now on';
-      block.addEventListener('click', async () => { await window.workspace.perm.revoke(camState.host); await refreshCamBadge(); renderCamPop(); });
+      block.addEventListener('click', async () => { await window.workspace.perm.revoke(camState.host); await refreshCamBadge(true); renderCamPop(); });
       parts.push(block);
     }
     const sites = (camState && camState.sites) || [];
@@ -731,7 +748,7 @@
         name.textContent = host;
         const remove = document.createElement('button');
         remove.textContent = 'Remove';
-        remove.addEventListener('click', async () => { await window.workspace.perm.revoke(host); await refreshCamBadge(); renderCamPop(); });
+        remove.addEventListener('click', async () => { await window.workspace.perm.revoke(host); await refreshCamBadge(true); renderCamPop(); });
         row.append(name, remove);
         return row;
       }));
@@ -741,7 +758,7 @@
   camBtn.addEventListener('click', async (e) => {
     e.stopPropagation();
     if (!camPop.hidden) { closeCamPop(); return; }
-    await refreshCamBadge();
+    await refreshCamBadge(true);
     renderCamPop();
     camPop.hidden = false;
     camBtn.setAttribute('aria-expanded', 'true');
@@ -777,7 +794,8 @@
     const t = tabs.active();
     if (!t) return;
     let html = null;
-    try { html = await t.webview.executeJavaScript('document.documentElement.outerHTML'); } catch {}
+    // At most 5 MB leaves the page (checked there, before it's copied).
+    try { html = await t.webview.executeJavaScript(`(() => { const h = document.documentElement.outerHTML; return h.length > ${PWReader.MAX_HTML} ? null : h; })()`); } catch {}
     const article = PWReader.extract(html, t.url, {
       Readability: window.Readability,
       isProbablyReaderable: window.isProbablyReaderable,
@@ -814,8 +832,9 @@
     });
   });
   readerEl.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeReader(); } });
-  // Another tab, or the page went elsewhere: reading view closes.
-  tabs.onChange((t) => { if (readerTab && (t !== readerTab || t.url !== readerUrl)) closeReader(); });
+  // Another tab, or the page went elsewhere (an #anchor change doesn't count): reading view closes.
+  const noHash = (u) => String(u || '').split('#')[0];
+  tabs.onChange((t) => { if (readerTab && (t !== readerTab || noHash(t.url) !== noHash(readerUrl))) closeReader(); });
 
   // ---- recently closed tabs and groups (memory only; renderer/tabs.js closedList) ----
   const closedBtn = byId('closed-btn');
@@ -829,7 +848,7 @@
   function renderClosed() {
     const head = document.createElement('b');
     head.textContent = 'Recently closed';
-    const rows = tabs.closedList().map((entry, i) => {
+    const rows = tabs.closedList().map((entry) => {
       const row = document.createElement('button');
       row.className = 'cl-row';
       const dot = document.createElement('span');
@@ -844,7 +863,7 @@
       const when = document.createElement('small');
       when.textContent = ago(entry.closedAt);
       row.append(dot, label, when);
-      row.addEventListener('click', () => { closeClosedPop(); tabs.reopenClosed(i); focusPage(); });
+      row.addEventListener('click', () => { closeClosedPop(); tabs.reopenClosed(entry.id); focusPage(); });
       return row;
     });
     const empty = document.createElement('span');
