@@ -108,3 +108,30 @@ test('reloading a page keeps its tab title; going to another page clears it unti
   nav('https://a.test/z');
   assert.equal(a.labelEl.textContent, 'a.test', 'not the title of the page before');
 });
+
+test('moveTab drags a tab into a group, out of it, and an emptied group disappears', () => {
+  const { tabs, names } = setup();
+  const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map((x) => tabs.open(`https://${x}.test/`));
+  const g = tabs.createGroup([c.id, d.id], { name: 'G' });
+  tabs.moveTab(a.id, 2, g.id); // between c and d (index in the order without a)
+  assert.deepEqual(names(), ['b.test', '[G]', 'c.test', 'a.test', 'd.test', 'e.test', '+']);
+  tabs.moveTab(c.id, 4, null); // after e, out of G
+  assert.deepEqual(names(), ['b.test', '[G]', 'a.test', 'd.test', 'e.test', 'c.test', '+']);
+  tabs.moveTab(a.id, 0, null);
+  tabs.moveTab(d.id, 0, null);
+  assert.equal(tabs.groups().length, 0);
+  assert.deepEqual(names(), ['d.test', 'a.test', 'b.test', 'e.test', 'c.test', '+']);
+});
+
+test('moveGroup moves all its tabs as a block; the shown tab dragged into a collapsed group opens it', () => {
+  const { tabs, names } = setup();
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((x) => tabs.open(`https://${x}.test/`));
+  const g = tabs.createGroup([a.id, b.id], { name: 'G' });
+  tabs.moveGroup(g.id, 2); // after c and d
+  assert.deepEqual(names(), ['c.test', 'd.test', '[G]', 'a.test', 'b.test', '+']);
+  tabs.updateGroup(g.id, { collapsed: true });
+  tabs.activate(c.id);
+  tabs.moveTab(c.id, 3, g.id);
+  assert.equal(tabs.groups()[0].collapsed, false);
+  assert.equal(c.el.hidden, false);
+});

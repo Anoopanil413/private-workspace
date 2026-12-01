@@ -65,6 +65,12 @@
   .btab-x { border: 0; background: transparent; color: var(--muted); padding: 0 5px; border-radius: 4px; line-height: 1.4; }
   .btab-x:hover { background: var(--line); color: var(--text); border: 0; }
   .btab[hidden] { display: none; }
+  .btab, .bgroup { position: relative; }
+  .btab.drop-before::after, .bgroup.drop-before::after, .btab.drop-after::after, .bgroup.drop-after::after {
+    content: ''; position: absolute; top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--accent); }
+  .btab.drop-before::after, .bgroup.drop-before::after { left: -3px; }
+  .btab.drop-after::after, .bgroup.drop-after::after { right: -3px; }
+  .bgroup.drop-into { outline: 2px solid var(--accent); outline-offset: 1px; }
   .btab.loading::before { content: ''; width: 10px; height: 10px; flex: none; border-radius: 50%;
                           border: 2px solid var(--line); border-top-color: var(--accent); animation: btab-spin .8s linear infinite; }
   @keyframes btab-spin { to { transform: rotate(360deg); } }

@@ -112,6 +112,10 @@ reopens its tabs one by one). A group's tabs always sit together. Ctrl+Tab and C
 collapsed group; opening one of them expands the group. Groups, their names, colours and collapsed state come back
 with your tabs after a restart (stored encrypted with the session).
 
+**Dragging:** drag a tab to move it. Drop it between two tabs of a group to put it in that group, on a group's
+chip to add it to that group, or outside a group (next to it, or among other tabs) to take it out. Drag a chip to move
+the whole group. A line (or an outline on the chip) shows where it will land.
+
 ### Saved groups
 
 To keep a group for later, right-click its chip → **Save group**. Saved groups are listed in **🗂** (next to

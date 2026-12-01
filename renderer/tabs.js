@@ -178,6 +178,8 @@
       el.addEventListener('click', (e) => { if (e.target !== closeBtn) activate(id); });
       el.addEventListener('auxclick', (e) => { if (e.button === 1) close(id); });
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (onTabMenu) onTabMenu(tab, e.clientX, e.clientY); });
+      el.draggable = true;
+      el.addEventListener('dragstart', (e) => startDrag(e, { tabId: id }));
       closeBtn.addEventListener('click', () => close(id));
 
       const changed = () => { paint(tab); if (id === activeId) emit(); listChanged(); if (tab.group) groupChanged(tab.group); };
@@ -272,6 +274,8 @@
       chip.addEventListener('click', () => { if (!chip.querySelector('input')) updateGroup(g.id, { collapsed: !g.collapsed }); });
       chip.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === chip) { e.preventDefault(); chip.click(); } });
       chip.addEventListener('contextmenu', (e) => { e.preventDefault(); if (onGroupMenu) onGroupMenu(publicGroup(g), e.clientX, e.clientY); });
+      chip.draggable = true;
+      chip.addEventListener('dragstart', (e) => { if (chip.querySelector('input')) { e.preventDefault(); return; } startDrag(e, { groupId: g.id }); });
       g.chip = chip;
     }
 
@@ -318,6 +322,84 @@
       groupChanged(groupId);
       listChanged();
     }
+
+    // Drag and drop: `index` is the place in the order without what is moved
+    // (PWTabGroups.dropPlan / groupDropIndex give it).
+    function moveTab(tabId, index, groupId) {
+      const tab = find(tabId);
+      if (!tab) return;
+      const g = groupId ? findGroup(groupId) : null;
+      const old = tab.group;
+      moveTabs([tab], Math.max(0, Math.min(index, tabs.length - 1)));
+      tab.group = g ? g.id : null;
+      if (g && g.collapsed && tabId === activeId) g.collapsed = false; // the shown tab never hides
+      if (old && old !== tab.group) { groupChanged(old); removeGroupIfEmpty(old); }
+      layout();
+      if (tab.group) groupChanged(tab.group);
+      listChanged();
+    }
+
+    function moveGroup(groupId, index) {
+      const list = tabsOf(groupId);
+      if (!list.length) return;
+      moveTabs(list, Math.max(0, Math.min(index, tabs.length - list.length)));
+      layout();
+      listChanged();
+    }
+
+    // ---- dragging in the tab bar ----
+    const DRAG_TYPE = 'application/x-private-workspace-tab';
+    let dragging = null; // { tabId } or { groupId }
+    function startDrag(e, what) {
+      dragging = what;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(what));
+    }
+    function clearMarks() {
+      for (const el of strip.querySelectorAll('.drop-before, .drop-after, .drop-into')) el.classList.remove('drop-before', 'drop-after', 'drop-into');
+    }
+    // Where a drop at clientX over `el` (a tab or a chip) would go.
+    function dropTarget(el, clientX) {
+      const r = el.getBoundingClientRect();
+      const side = clientX < r.left + r.width / 2 ? 'before' : 'after';
+      if (el.classList.contains('bgroup')) {
+        const g = groups.find((x) => x.chip === el);
+        return g && { groupId: g.id, collapsed: g.collapsed, side, el };
+      }
+      const t = tabs.find((x) => x.el === el);
+      return t && { tabId: t.id, side, el };
+    }
+    const orderNow = () => tabs.map((t) => ({ id: t.id, group: t.group }));
+    strip.addEventListener('dragover', (e) => {
+      if (!dragging) return;
+      const el = e.target.closest && e.target.closest('.btab, .bgroup');
+      if (!el || !strip.contains(el)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const target = dropTarget(el, e.clientX);
+      clearMarks();
+      if (!target) return;
+      // A tab over a chip goes into that group; everything else shows a line.
+      el.classList.add(target.groupId && dragging.tabId ? 'drop-into' : `drop-${target.side}`);
+    });
+    strip.addEventListener('dragleave', (e) => { if (!strip.contains(e.relatedTarget)) clearMarks(); });
+    strip.addEventListener('drop', (e) => {
+      if (!dragging) return;
+      const el = e.target.closest && e.target.closest('.btab, .bgroup');
+      const target = el && dropTarget(el, e.clientX);
+      const what = dragging;
+      dragging = null;
+      clearMarks();
+      if (!target) return;
+      e.preventDefault();
+      if (what.tabId) {
+        const plan = G.dropPlan(orderNow(), what.tabId, target);
+        if (plan) moveTab(what.tabId, plan.index, plan.group);
+      } else if (what.groupId && target.groupId !== what.groupId && !(target.tabId && find(target.tabId).group === what.groupId)) {
+        moveGroup(what.groupId, G.groupDropIndex(orderNow(), what.groupId, target));
+      }
+    });
+    strip.addEventListener('dragend', () => { dragging = null; clearMarks(); });
 
     function ungroupTab(tabId) {
       const tab = find(tabId);
@@ -433,6 +515,8 @@
       createGroup,
       addToGroup,
       ungroupTab,
+      moveTab,
+      moveGroup,
       updateGroup,
       ungroup,
       closeGroup,

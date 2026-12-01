@@ -38,6 +38,53 @@
     return last === -1 ? order.length : last + 1;
   }
 
+  // ---- dragging ----
+  // order: [{ id, group }] in tab-bar order. target: { tabId, side: 'before'|'after' } for
+  // a drop on a tab, or { groupId, collapsed } for a drop on a group's chip.
+  // Returns { index, group } for the dragged tab (index in the order without it), or null.
+  function dropPlan(order, dragId, target) {
+    if (target.tabId === dragId) return null;
+    const rest = order.filter((t) => t.id !== dragId);
+    if (target.groupId) {
+      const first = rest.findIndex((t) => t.group === target.groupId);
+      const index = target.collapsed || first === -1 ? insertIndex(rest, target.groupId) : first;
+      return { index, group: target.groupId };
+    }
+    const at = rest.findIndex((t) => t.id === target.tabId);
+    if (at === -1) return null;
+    const index = at + (target.side === 'after' ? 1 : 0);
+    // Between two tabs of one group: into that group. Anywhere else: no group (at a
+    // group's outer edge the tab stays outside it).
+    const left = rest[index - 1];
+    const right = rest[index];
+    const group = left && right && left.group && left.group === right.group ? left.group : null;
+    return { index, group };
+  }
+
+  // Where a dragged group (all its tabs, as a block) goes, in the order without its tabs.
+  // A drop inside another group snaps to that group's edge on the same side.
+  function groupDropIndex(order, groupId, target) {
+    const rest = order.filter((t) => t.group !== groupId);
+    const runOf = (g) => {
+      const start = rest.findIndex((t) => t.group === g);
+      return { start, end: insertIndex(rest, g) };
+    };
+    if (target.groupId) {
+      const run = runOf(target.groupId);
+      return target.side === 'after' ? run.end : Math.max(run.start, 0);
+    }
+    const at = rest.findIndex((t) => t.id === target.tabId);
+    if (at === -1) return rest.length;
+    const index = at + (target.side === 'after' ? 1 : 0);
+    const left = rest[index - 1];
+    const right = rest[index];
+    if (left && right && left.group && left.group === right.group) {
+      const run = runOf(left.group);
+      return target.side === 'after' ? run.end : run.start;
+    }
+    return index;
+  }
+
   // ---- saved groups (groups.enc): { version: 1, groups: [Saved] }
   // Saved = { id, name, color, tabs: [{ url, title }], updated }
   const MAX_SAVED = 50;
@@ -86,7 +133,7 @@
   const findOpenGroup = (groups, savedId) => (savedId && groups.find((g) => g.savedId === savedId)) || null;
 
   return {
-    GROUP_COLORS, NAME_MAX, isColor, colorHex, nextColor, nextGroupName, cleanName, insertIndex,
+    GROUP_COLORS, NAME_MAX, isColor, colorHex, nextColor, nextGroupName, cleanName, insertIndex, dropPlan, groupDropIndex,
     MAX_SAVED, validateSaved, emptySaved, savedUpdateFor, findOpenGroup, cleanTabs,
   };
 });
