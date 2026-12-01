@@ -233,12 +233,16 @@ fonts, colours, links and scripts are removed.
 **Quick note from any app:** press **Ctrl+Shift+Space** anywhere (even while the panic key has the workspace
 hidden). A small note box opens on top, protected from screen capture and not in the taskbar: type, **Enter** saves
 it with the time into a note called "Quick notes" (a new one is started when it's full), **Shift+Enter** adds a
-line, **Esc** cancels. If another app already uses that key, a notice says so.
+line, **Esc** cancels. If saving fails, the box stays open with your text and says why. Click away and the box
+stops floating over other apps (the key brings it back). Opened while the workspace is hidden by the panic key, the
+next panic press hides the box too and keeps everything hidden; the press after that brings it all back. If another
+app already uses that key, a notice says so.
 
 **Page snapshot:** **📸** (left of the address bar) or **Ctrl+Shift+S** (also from inside a page): drag over part of
 the page, or click to snap all of it (Esc cancels). The picture goes into the note open beside the page (or a new
-note) with the page's name and address under it. It's a picture of the page itself, taken by the app, never a
-screenshot file.
+note) with the page's name and address under it, at the size it was on screen. It's a picture of the page itself,
+taken by the app, never a screenshot file. Not while the page is still loading, in reading view or in full screen
+(a notice says so).
 
 **Images:** paste or drop a picture or screenshot into a note, or right-click an image on a page → **Add image to
 note**. Images are shrunk (longest side 1600 px, WebP; at most 3 MB each) and stored inside the note, so they're

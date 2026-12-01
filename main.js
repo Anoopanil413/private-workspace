@@ -87,17 +87,30 @@ app.on('browser-window-created', (_e, win) => {
 // ---- quick note from any app (quick.html, renderer/quicknote.js) ----
 // A small protected window: Enter sends the text to the host page, which adds it to the
 // "Quick notes" note; nothing else keeps it.
+// Made on the first press, then hidden and shown again, so it opens at once. It is not a
+// page: none of the page hooks (pop-ups, browser keys, dark mode) and it never navigates.
 let quickWin = null;
-function openQuickNote() {
-  if (quickWin && !quickWin.isDestroyed()) { quickWin.show(); quickWin.focus(); return; }
+const QUICK_SIZE = { width: 520, height: 170 };
+function quickPosition() {
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  const width = 520;
-  const height = 170;
+  return { x: Math.round(area.x + (area.width - QUICK_SIZE.width) / 2), y: Math.round(area.y + (area.height - QUICK_SIZE.height) / 3) };
+}
+function showQuickNote() {
+  if (!quickWin || quickWin.isDestroyed()) return;
+  const { x, y } = quickPosition();
+  if (!quickWin.isVisible()) quickWin.setBounds({ x, y, ...QUICK_SIZE });
+  nativeGuard.keepShown(quickWin.getNativeWindowHandle()); // shows even while the panic key is active
+  quickWin.setAlwaysOnTop(true, 'floating');
+  quickWin.webContents.send('quick:state', { protected: protectedOn });
+  quickWin.show();
+  quickWin.focus();
+}
+function openQuickNote() {
+  if (quickWin && !quickWin.isDestroyed()) { showQuickNote(); return; }
   openingQuickNote = true;
   try {
     quickWin = new BrowserWindow({
-      width, height,
-      x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 3),
+      ...QUICK_SIZE, ...quickPosition(),
       frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
       alwaysOnTop: true, skipTaskbar: true, show: false, backgroundColor: '#1b1b22', title: 'Private Workspace',
       webPreferences: { preload: path.join(__dirname, 'quick-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
@@ -105,19 +118,44 @@ function openQuickNote() {
   } finally {
     openingQuickNote = false;
   }
-  nativeGuard.keepShown(quickWin.getNativeWindowHandle());
-  quickWin.setAlwaysOnTop(true, 'floating');
+  const contents = quickWin.webContents;
+  // A dropped file or link would otherwise load in the window.
+  contents.on('will-navigate', (e) => e.preventDefault());
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Clicked away: it stops floating over other apps (the key brings it back).
+  // (A blur can arrive late, after the box was hidden and shown again: then it's ignored.)
+  quickWin.on('blur', () => {
+    if (quickWin && !quickWin.isDestroyed() && quickWin.isVisible() && !quickWin.isFocused()) quickWin.setAlwaysOnTop(false);
+  });
   quickWin.loadFile(path.join(__dirname, 'quick.html'));
-  quickWin.once('ready-to-show', () => { quickWin.show(); quickWin.focus(); });
+  quickWin.once('ready-to-show', showQuickNote);
   quickWin.on('closed', () => { quickWin = null; });
 }
-ipcMain.on('quick:save', (event, text) => {
-  if (!quickWin || event.sender !== quickWin.webContents || typeof text !== 'string') return;
-  if (mainWin && !mainWin.isDestroyed() && text.trim()) mainWin.webContents.send('quick-note:add', { text: text.slice(0, 20000) });
-  quickWin.close();
+// Enter in the quick note: the host page adds it to "Quick notes" and says how that went;
+// the box hides only once it's saved, so nothing typed is lost when saving fails.
+const quickSaves = new Map();
+let quickSaveId = 0;
+ipcMain.handle('quick:save', (event, text) => {
+  if (!quickWin || event.sender !== quickWin.webContents || typeof text !== 'string' || !text.trim()) return { ok: false, error: 'nothing to save' };
+  if (!mainWin || mainWin.isDestroyed()) return { ok: false, error: 'the workspace is not open' };
+  const id = ++quickSaveId;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { quickSaves.delete(id); resolve({ ok: false, error: 'the workspace did not answer' }); }, 10000);
+    quickSaves.set(id, (r) => { clearTimeout(timer); resolve(r); });
+    mainWin.webContents.send('quick-note:add', { id, text: text.slice(0, 20000) });
+  }).then((r) => {
+    if (r.ok && quickWin && !quickWin.isDestroyed()) quickWin.hide();
+    return r;
+  });
+});
+ipcMain.on('quick-note:done', (event, { id, ok, error } = {}) => {
+  const done = event.sender === mainWin?.webContents && quickSaves.get(id);
+  if (!done) return;
+  quickSaves.delete(id);
+  done({ ok: ok === true, error: ok === true ? undefined : String(error || 'unknown error').slice(0, 300) });
 });
 ipcMain.on('quick:cancel', (event) => {
-  if (quickWin && event.sender === quickWin.webContents) quickWin.close();
+  if (quickWin && event.sender === quickWin.webContents) quickWin.hide();
 });
 
 // Sticky notices (warnings) stay until the user dismisses them.
@@ -147,6 +185,7 @@ function guardPageWindows(contents) {
 }
 
 app.on('web-contents-created', (_e, contents) => {
+  if (openingQuickNote) return; // the quick note window (openQuickNote) is not a page
   const type = contents.getType();
 
   // The <webview> is attached to the host window's webContents, so this check
@@ -585,7 +624,10 @@ function createWindow() {
   // The host page itself never opens windows.
   mainWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWin.webContents.on('will-navigate', (e) => e.preventDefault());
-  mainWin.on('closed', () => { mainWin = null; });
+  mainWin.on('closed', () => {
+    mainWin = null;
+    if (quickWin && !quickWin.isDestroyed()) quickWin.destroy(); // hidden, it would keep the app running
+  });
   // Blur when away (renderer/blur.js): tell the page whether the window has focus.
   const sendFocus = () => {
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('workspace-focus', { focused: mainWin.isFocused() });
@@ -605,6 +647,7 @@ ipcMain.handle('toggle-protection', (event) => {
   protectedOn = !protectedOn;
   for (const w of BrowserWindow.getAllWindows()) w.setContentProtection(protectedOn);
   nativeGuard.setEnabled(protectedOn);
+  if (quickWin && !quickWin.isDestroyed()) quickWin.webContents.send('quick:state', { protected: protectedOn });
   return protectedOn;
 });
 
@@ -697,18 +740,21 @@ ipcMain.handle('page:image-data', async (event, { webContentsId, src } = {}) => 
 
 // Page snapshot into a note: a picture of the tab's own page (not of the screen), of the
 // dragged rectangle or the whole visible page, as a PNG data: URL for the host to shrink.
+// Returns { data } or { error: 'loading' | 'crashed' | 'empty' } (renderer/snapshot.js words it).
 ipcMain.handle('page:snapshot', async (event, { webContentsId, rect } = {}) => {
   const page = pipPage(event, webContentsId);
-  if (!page || page.isCrashed()) return null;
+  if (!page) return { error: 'empty' };
+  if (page.isCrashed()) return { error: 'crashed' };
+  if (page.isLoadingMainFrame()) return { error: 'loading' };
   const ok = (n) => Number.isFinite(n) && n >= 0 && n <= 20000;
   const area = rect && ['x', 'y', 'width', 'height'].every((k) => ok(rect[k])) && rect.width > 0 && rect.height > 0
     ? { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) }
     : undefined;
   try {
     const img = await page.capturePage(area);
-    return img.isEmpty() ? null : img.toDataURL();
+    return img.isEmpty() ? { error: 'empty' } : { data: img.toDataURL() };
   } catch {
-    return null;
+    return { error: 'empty' };
   }
 });
 

@@ -14,12 +14,13 @@
              padding: 8px 10px; font: inherit; outline: none; -webkit-app-region: no-drag; }
   textarea:focus { border-color: #818cf8; }
   small { color: #9ca3af; }
+  small.error { color: #f87171; }
 </style>
 </head>
 <body>
   <b>📝 Quick note</b>
   <textarea id="text" spellcheck="true" aria-label="Quick note" placeholder="Type a note…"></textarea>
-  <small>Enter saves to “Quick notes” · Shift+Enter new line · Esc cancels · hidden from screen capture</small>
+  <small id="status" role="status">Enter saves to “Quick notes” · Shift+Enter new line · Esc cancels · hidden from screen capture</small>
   <script src="quick.js"></script>
 </body>
 </html>

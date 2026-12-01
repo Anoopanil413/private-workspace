@@ -35,7 +35,12 @@ contextBridge.exposeInMainWorld('workspace', {
     revoke: (host) => ipcRenderer.invoke('perm:revoke', String(host)),
   },
   onTabMedia: (fn) => ipcRenderer.on('tab:media', (_e, m) => fn({ webContentsId: Number(m && m.webContentsId), video: Boolean(m && m.video), audio: Boolean(m && m.audio) })),
-  onQuickNote: (fn) => ipcRenderer.on('quick-note:add', (_e, m) => fn({ text: String((m && m.text) || '') })),
+  // fn returns { ok, error }; the quick note box waits for it.
+  onQuickNote: (fn) => ipcRenderer.on('quick-note:add', async (_e, m) => {
+    let r;
+    try { r = await fn({ text: String((m && m.text) || '') }); } catch (err) { r = { ok: false, error: err && err.message }; }
+    ipcRenderer.send('quick-note:done', { id: m && m.id, ok: !!(r && r.ok), error: r && r.error ? String(r.error) : undefined });
+  }),
   onPageScroll: (fn) => ipcRenderer.on('workspace-page-scroll', () => fn()),
   onWindowFocus: (fn) => ipcRenderer.on('workspace-focus', (_e, msg) => fn({ focused: Boolean(msg && msg.focused) })),
   onShortcut: (fn) => ipcRenderer.on('workspace-shortcut', (_e, msg) => fn({ action: String(msg && msg.action) })),

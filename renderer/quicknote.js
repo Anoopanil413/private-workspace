@@ -22,5 +22,12 @@
     return `<p><b>${stamp(now)}</b><br>${lines.map(escape).join('<br>')}</p>`;
   }
 
-  return { entryHtml, TITLE };
+  // Where a quick note goes: the most recently changed "Quick notes" note that still has
+  // room for it, or null for a new one. title: note -> its title.
+  function quickNoteFor(notes, entryLength, { title, maxBody }) {
+    const fit = notes.filter((n) => title(n) === TITLE && n.body.length + entryLength <= maxBody);
+    return fit.sort((a, b) => (b.updated || 0) - (a.updated || 0))[0] || null;
+  }
+
+  return { entryHtml, quickNoteFor, TITLE };
 });

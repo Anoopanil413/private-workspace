@@ -15,5 +15,19 @@ test('dragRect: kept inside the page', () => {
 
 test('dragRect: a click or a tiny drag means the whole visible page (null)', () => {
   assert.equal(dragRect({ x: 100, y: 100 }, { x: 100, y: 100 }, bounds), null);
-  assert.equal(dragRect({ x: 100, y: 100 }, { x: 105, y: 300 }, bounds), null);
+  assert.equal(dragRect({ x: 100, y: 100 }, { x: 105, y: 106 }, bounds), null);
+});
+
+test('dragRect: a thin strip keeps its length and gets the smallest height (not the whole page)', () => {
+  assert.deepEqual(dragRect({ x: 100, y: 100 }, { x: 400, y: 103 }, bounds), { x: 100, y: 100, width: 300, height: 8 });
+  assert.deepEqual(dragRect({ x: 995, y: 100 }, { x: 999, y: 400 }, bounds), { x: 992, y: 100, width: 8, height: 300 });
+});
+
+test('snapshotError: a clear message for each reason the page could not be captured', () => {
+  const { snapshotError } = require('../renderer/snapshot');
+  assert.match(snapshotError('loading'), /still loading/);
+  assert.match(snapshotError('crashed'), /crashed/);
+  assert.match(snapshotError('reader'), /reading view/);
+  assert.match(snapshotError('fullscreen'), /full screen/);
+  assert.match(snapshotError('anything else'), /could not be captured/);
 });

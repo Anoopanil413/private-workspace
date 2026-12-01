@@ -842,19 +842,34 @@
   const snapRect = byId('snap-rect');
   let snapStart = null;
   let snapTab = null;
-  function endSnapshot() { snapEl.hidden = true; snapRect.hidden = true; snapStart = null; }
+  // refocus: typing goes back to the page (not after switching tabs).
+  function endSnapshot(refocus) {
+    const wasShown = !snapEl.hidden;
+    snapEl.hidden = true; snapRect.hidden = true; snapStart = null;
+    if (refocus && wasShown) focusPage();
+  }
+  const snapNotice = (code) => showNotice(`No snapshot: ${PWSnapshot.snapshotError(code)}.`);
   function startSnapshot() {
     const t = tabs.active();
-    if (t && t.crashed) { showNotice('This page crashed. Reload it first, then take a snapshot.'); return; }
     if (!t || isBlank(t.url)) { showNotice('Open a page first, then take a snapshot of it.'); return; }
+    if (document.body.classList.contains('page-fullscreen')) { snapNotice('fullscreen'); return; }
+    if (t.crashed) { snapNotice('crashed'); return; }
+    if (readerTab) { snapNotice('reader'); return; } // the overlay would show the article, not the page
+    if (t.webview.isLoadingMainFrame()) { snapNotice('loading'); return; }
     snapTab = t;
     snapStart = null;
     snapRect.hidden = true;
     snapEl.hidden = false;
+    // From a key pressed inside the page, the page keeps focus for this turn.
     snapEl.focus();
+    setTimeout(() => { if (!snapEl.hidden) snapEl.focus(); }, 0);
   }
   const snapPoint = (e) => { const r = snapEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  snapEl.addEventListener('pointerdown', (e) => { snapStart = snapPoint(e); snapEl.setPointerCapture(e.pointerId); });
+  snapEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return; // only the main button
+    snapStart = snapPoint(e);
+    snapEl.setPointerCapture(e.pointerId);
+  });
   snapEl.addEventListener('pointermove', (e) => {
     if (!snapStart) return;
     const p = snapPoint(e);
@@ -869,11 +884,13 @@
     const r = snapEl.getBoundingClientRect();
     const rect = PWSnapshot.dragRect(snapStart, snapPoint(e), { width: r.width, height: r.height });
     const tab = snapTab;
-    endSnapshot();
+    endSnapshot(true);
     if (!tab || !tabs.list().includes(tab)) return;
-    let data = null;
-    try { data = await window.workspace.snapshot(tab.webview.getWebContentsId(), rect); } catch {}
-    const img = data ? await PWRichEditor.noteImage(PWRichEditor.dataUrlToBlob(data)) : { error: 'the page could not be captured' };
+    let res = null;
+    try { res = await window.workspace.snapshot(tab.webview.getWebContentsId(), rect); } catch {}
+    if (!res || !res.data) { snapNotice(res && res.error); return; }
+    // Kept at its size on screen (a 150 % display captures 1.5x the pixels).
+    const img = await PWRichEditor.noteImage(PWRichEditor.dataUrlToBlob(res.data), { maxWidth: rect ? rect.width : r.width });
     if (img.error) { showNotice(`No snapshot: ${img.error}.`); return; }
     const shown = noteBeside();
     const note = await notesUI.append(shown ? shown.id : null, `<p>${img.html}</p>${PWClip.sourceHtml({ title: tab.title, url: tab.url })}`);
@@ -882,9 +899,12 @@
       action: { label: 'Show', onClick: () => showNoteBeside(note.id) },
     });
   });
-  snapEl.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); endSnapshot(); } });
+  // Esc cancels wherever the focus went (a click on the toolbar moves it).
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !snapEl.hidden) { e.preventDefault(); e.stopPropagation(); endSnapshot(true); }
+  }, true);
   byId('snap-btn').addEventListener('click', startSnapshot);
-  tabs.onChange((t) => { if (!snapEl.hidden && t !== snapTab) endSnapshot(); });
+  tabs.onChange((t) => { if (!snapEl.hidden && t !== snapTab) endSnapshot(false); });
 
   // ---- new tab page (renderer/newtab.js): over a blank tab, from what's in the app ----
   const newTabEl = byId('newtab');
@@ -916,14 +936,18 @@
     byId('nt-closed-sec').hidden = !s.closed.length;
     byId('nt-hint').hidden = !!(s.tiles.length || s.groups.length || s.closed.length);
   }
-  // Shown while the shown tab is blank (a new tab), until it starts loading a page.
+  // Shown while the shown tab is blank (a new tab), until it starts loading a page; drawn
+  // again whenever what it lists may have changed (tabs closed, quick-open links, groups).
   function paintNewTab() {
     const t = tabs.active();
     const show = !!t && isBlank(t.url) && !t.loading && !t.crashed;
-    if (show && newTabEl.hidden) renderNewTab();
+    if (show) renderNewTab();
     newTabEl.hidden = !show;
   }
   tabs.onChange(paintNewTab);
+  tabs.onListChange(paintNewTab);
+  savedGroups.ready.then(paintNewTab, () => {});
+  new MutationObserver(paintNewTab).observe(byId('bookmarks'), { childList: true, subtree: true });
 
   // ---- recently closed tabs and groups (memory only; renderer/tabs.js closedList) ----
   const closedBtn = byId('closed-btn');
@@ -983,10 +1007,11 @@
   }
 
   // ---- quick note from any app (main.js openQuickNote; renderer/quicknote.js) ----
+  // The quick note box shows a failure itself and keeps the text.
   window.workspace.onQuickNote(async ({ text }) => {
     const r = await notesUI.appendQuick(text);
     if (r.ok) showNotice('Quick note saved to "Quick notes".', { action: { label: 'Show', onClick: () => showNoteBeside(r.id) } });
-    else showNotice(`Quick note not saved: ${r.error || 'unknown error'}.`, { sticky: true });
+    return r;
   });
 
   // ---- updates (lib/updater.js): a downloaded version installs on quit, or now ----

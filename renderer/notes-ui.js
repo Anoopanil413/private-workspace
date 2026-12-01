@@ -322,15 +322,14 @@
     }
 
     // A quick note (Ctrl+Shift+Space from any app): added with a time stamp to the newest
-    // note called "Quick notes", or to a new one when there is none or it's full.
+    // "Quick notes" note with room for it, or to a new one when there is none.
     async function appendQuick(text) {
       await ready;
       const Q = self.PWQuickNote;
       const entry = Q.entryHtml(text, Date.now());
       if (!entry) return { ok: false, error: 'nothing to save' };
-      const quick = N.sortByUpdated(data.notes).find((n) => N.noteTitle(n) === Q.TITLE);
-      const fits = quick && quick.body.length + entry.length <= N.MAX_BODY;
-      return fits ? append(quick.id, entry) : append(null, `<h3>${Q.TITLE}</h3>${entry}`);
+      const quick = Q.quickNoteFor(data.notes, entry.length, { title: N.noteTitle, maxBody: N.MAX_BODY });
+      return quick ? append(quick.id, entry) : append(null, `<h3>${Q.TITLE}</h3>${entry}`);
     }
 
     const recent = (n) => N.sortByUpdated(data.notes).slice(0, n).map((note) => ({ id: note.id, title: N.noteTitle(note) }));

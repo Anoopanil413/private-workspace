@@ -13,3 +13,18 @@ test('entryHtml gives nothing for empty or blank text', () => {
   assert.equal(entryHtml('', at), '');
   assert.equal(entryHtml('  \n ', at), '');
 });
+
+test('quickNoteFor: the newest "Quick notes" note that still has room, else null', () => {
+  const { quickNoteFor } = require('../renderer/quicknote');
+  const title = (n) => n.title;
+  const notes = [
+    { id: 'full', title: 'Quick notes', body: 'x'.repeat(95), updated: 30 },
+    { id: 'other', title: 'Shopping', body: '', updated: 40 },
+    { id: 'room', title: 'Quick notes', body: 'x'.repeat(10), updated: 20 },
+    { id: 'older', title: 'Quick notes', body: '', updated: 10 },
+  ];
+  assert.equal(quickNoteFor(notes, 10, { title, maxBody: 100 }).id, 'room');
+  assert.equal(quickNoteFor(notes, 3, { title, maxBody: 100 }).id, 'full');
+  assert.equal(quickNoteFor(notes, 1000, { title, maxBody: 100 }), null);
+  assert.equal(quickNoteFor([], 1, { title, maxBody: 100 }), null);
+});
