@@ -36,19 +36,19 @@ const { matchShortcut, shouldStopOnEsc, zoomActionForWheel, createZoomAccumulato
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
 const { readCapped } = require('./lib/fetch-capped');
 const { validateZoomPrefs, emptyZoomPrefs, zoomFor, setSiteZoom, hostOf: zoomHostOf } = require('./lib/site-zoom');
-const { faviconOk, FAVICON_MAX } = require('./renderer/tab-media');
+const { faviconOk, faviconCandidates, FAVICON_MAX } = require('./renderer/tab-media');
 
 // Global shortcut that hides (and restores) every window of the app, even when
 // another app has focus.
 const PANIC_ACCELERATOR = 'CommandOrControl+Shift+H';
-// A video's picture-in-picture window isn't one of the app's windows: close it too.
+// Windows that aren't the app's own (a video's picture-in-picture, a page's dialog) are
+// hidden natively by the panic key, kept hidden while it's active (also ones that show
+// themselves meanwhile), and brought back with the rest. Native, so a hung page or a
+// video inside a frame can't keep its window on screen.
+const EXIT_PIP = 'document.pictureInPictureElement ? document.exitPictureInPicture().then(() => 1, () => 0) : 0';
 const panic = createPanic(() => BrowserWindow.getAllWindows(), {
-  onHide: () => {
-    for (const c of webContents.getAllWebContents()) {
-      if (c.isDestroyed() || c.getType() !== 'webview') continue;
-      c.executeJavaScript('document.pictureInPictureElement ? document.exitPictureInPicture().then(() => 1, () => 0) : 0').catch(() => {});
-    }
-  },
+  onHide: () => nativeGuard.hideStrayWindows(BrowserWindow.getAllWindows().map((w) => w.getNativeWindowHandle())),
+  onShow: () => nativeGuard.showStrayWindows(),
 });
 
 const PARTITION = 'persist:private';
@@ -178,7 +178,8 @@ async function faviconDataUrl(contents, url) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), FAVICON_TIMEOUT_MS);
   try {
-    const res = await contents.session.fetch(url, { signal: stop.signal });
+    // No cookies (the icon needs none) and no disk cache (icons are never stored).
+    const res = await contents.session.fetch(url, { signal: stop.signal, credentials: 'omit', cache: 'no-store' });
     if (!res.ok) return null;
     const type = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     const bytes = await readCapped(res, FAVICON_MAX);
@@ -193,11 +194,20 @@ function watchTabMedia(contents) {
     if (mainWin && !mainWin.isDestroyed() && !contents.isDestroyed()) mainWin.webContents.send(channel, { webContentsId: contents.id, ...data });
   };
   let latest = 0;
+  // A new page: an icon still being fetched for the old one is dropped.
+  contents.on('did-start-navigation', (details, _url, isInPlace, isMainFrame) => {
+    if ((details?.isMainFrame ?? isMainFrame) && !(details?.isSameDocument ?? isInPlace)) latest++;
+  });
   contents.on('page-favicon-updated', async (_event, favicons) => {
     const seq = ++latest;
-    const url = (favicons || []).find((u) => /^(https?:|data:image\/)/i.test(String(u)));
+    const started = Date.now();
     let dataUrl = null;
-    try { dataUrl = url ? await faviconDataUrl(contents, url) : null; } catch { dataUrl = null; }
+    // The page's icons in its order, skipping SVGs; the first usable one wins.
+    for (const url of faviconCandidates(favicons)) {
+      if (seq !== latest || Date.now() - started > FAVICON_TIMEOUT_MS) break;
+      try { dataUrl = await faviconDataUrl(contents, url); } catch { dataUrl = null; }
+      if (dataUrl) break;
+    }
     if (seq === latest) tell('tab:favicon', { dataUrl });
   });
   contents.on('audio-state-changed', (event) => {
@@ -268,7 +278,7 @@ let zoomPrefs = emptyZoomPrefs();
 const appTabs = () => webContents.getAllWebContents()
   .filter((c) => !c.isDestroyed() && c.getType() === 'webview' && mainWin && c.hostWebContents === mainWin.webContents);
 function applySiteZoom(contents, url) {
-  if (!contents.isDestroyed() && zoomHostOf(url)) contents.setZoomFactor(zoomFor(zoomPrefs, url));
+  if (!contents.isDestroyed()) contents.setZoomFactor(zoomFor(zoomPrefs, url)); // 100 % for non-web pages
 }
 ipcMain.handle('zoom:set', async (event, { url, factor } = {}) => {
   if (event.sender !== mainWin?.webContents || !zoomStore) return false;
@@ -480,6 +490,61 @@ ipcMain.on('page:zoom-wheel', (event, deltaY) => {
   if (!wheel || wheel.action !== action) { wheel = { action, steps: createZoomAccumulator(100) }; zoomWheels.set(page, wheel); }
   wheel.steps.add(deltaY);
   if (wheel.steps.take()) mainWin.webContents.send('workspace-shortcut', { action });
+});
+
+// Picture-in-picture from the right-click menu (renderer/context-menu.js). Done here, so
+// a video inside a frame is reached too; only offered while native-guard runs, since
+// that is what protects the floating window from capture.
+const pipPage = (event, webContentsId) => {
+  if (event.sender !== mainWin?.webContents || !Number.isInteger(webContentsId)) return null;
+  const page = webContents.fromId(webContentsId);
+  if (!page || page.isDestroyed() || page.getType() !== 'webview' || page.hostWebContents !== mainWin.webContents) return null;
+  return page;
+};
+const withinMs = (promise, ms, fallback) => Promise.race([promise.catch(() => fallback), new Promise((r) => setTimeout(() => r(fallback), ms))]);
+const framesOf = (page) => page.mainFrame.framesInSubtree.filter((f) => !f.detached);
+async function framesInPip(page) {
+  const answers = await Promise.all(framesOf(page).map((f) => withinMs(f.executeJavaScript('!!document.pictureInPictureElement'), 300, false)));
+  return framesOf(page).filter((_f, i) => answers[i] === true);
+}
+ipcMain.handle('page:pip-state', async (event, webContentsId) => {
+  const page = pipPage(event, webContentsId);
+  if (!page) return { allowed: false, inPip: false };
+  return { allowed: nativeGuard.status().running, inPip: (await framesInPip(page)).length > 0 };
+});
+const PIP_LARGEST_AREA = `[...document.querySelectorAll('video')].filter((v) => !v.disablePictureInPicture)
+  .reduce((m, v) => Math.max(m, v.clientWidth * v.clientHeight), 0)`;
+const PIP_LARGEST_START = `(() => {
+  const v = [...document.querySelectorAll('video')].filter((x) => !x.disablePictureInPicture)
+    .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+  return v ? v.requestPictureInPicture().then(() => 'ok', () => 'err') : 'none';
+})()`;
+ipcMain.handle('page:pip', async (event, { webContentsId, x, y } = {}) => {
+  const page = pipPage(event, webContentsId);
+  if (!page) return 'err';
+  const inPip = await framesInPip(page);
+  if (inPip.length) {
+    await Promise.all(inPip.map((f) => withinMs(f.executeJavaScript(EXIT_PIP), 1000, 0)));
+    return 'left';
+  }
+  if (!nativeGuard.status().running) return 'unprotected';
+  // The video under the click (main frame), else the biggest video in any frame
+  // (players cover their <video> with controls, and embeds sit in frames).
+  const px = Number.isFinite(x) ? Math.round(x) : -1;
+  const py = Number.isFinite(y) ? Math.round(y) : -1;
+  const atPoint = await withinMs(page.mainFrame.executeJavaScript(`(() => {
+    const hit = document.elementFromPoint(${px}, ${py});
+    const v = hit && hit.closest && hit.closest('video');
+    if (!v) return 'none';
+    if (v.disablePictureInPicture) return 'off';
+    return v.requestPictureInPicture().then(() => 'ok', () => 'err');
+  })()`, true), 3000, 'err');
+  if (atPoint !== 'none') return atPoint;
+  const frames = framesOf(page);
+  const areas = await Promise.all(frames.map((f) => withinMs(f.executeJavaScript(PIP_LARGEST_AREA), 500, 0)));
+  const best = areas.indexOf(Math.max(0, ...areas));
+  if (best === -1 || !(areas[best] > 0)) return 'none';
+  return withinMs(frames[best].executeJavaScript(PIP_LARGEST_START, true), 3000, 'err');
 });
 
 // Right-click menu picks (renderer/context-menu.js). Only the host page may ask, and an

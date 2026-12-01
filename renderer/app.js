@@ -256,7 +256,8 @@
   function zoomChanged(t) {
     paintZoom();
     if (!t) return;
-    try { window.workspace.zoom.set(t.url, t.webview.getZoomFactor()); } catch { /* not attached yet */ }
+    // The page actually shown (the address bar records where a tab is going early).
+    try { window.workspace.zoom.set(t.shownUrl || t.url, t.webview.getZoomFactor()); } catch { /* not attached yet */ }
   }
   const zoomBadge = document.getElementById('zoom-badge');
   function paintZoom() {
@@ -422,27 +423,15 @@
       }
       case 'save-image': safely(() => w.downloadURL(item.url)); return;
       case 'pip': {
-        // Run in the page as a user action (PiP needs one). The video under the click, or
-        // else the biggest one (players often cover the <video> with their controls).
+        // Done by the main process (it reaches videos inside frames too).
         const r = w.getBoundingClientRect();
         let zoom = 1;
         try { zoom = w.getZoomFactor() || 1; } catch {}
-        const x = Math.round((params.x - r.left) / zoom);
-        const y = Math.round((params.y - r.top) / zoom);
-        let result = 'none';
-        try {
-          result = await w.executeJavaScript(`(() => {
-            if (document.pictureInPictureElement) return document.exitPictureInPicture().then(() => 'left', () => 'err');
-            const hit = document.elementFromPoint(${x}, ${y});
-            const area = (v) => v.clientWidth * v.clientHeight;
-            const v = (hit && hit.closest && hit.closest('video')) || [...document.querySelectorAll('video')].sort((a, b) => area(b) - area(a))[0];
-            if (!v) return 'none';
-            if (v.disablePictureInPicture || !document.pictureInPictureEnabled) return 'off';
-            return v.requestPictureInPicture().then(() => 'ok', () => 'err');
-          })()`, true);
-        } catch { result = 'err'; }
+        let result = 'err';
+        try { result = await window.workspace.pip(w.getWebContentsId(), (params.x - r.left) / zoom, (params.y - r.top) / zoom); } catch {}
         if (result === 'none') showNotice('No video found here to play in picture-in-picture.');
         else if (result === 'off') showNotice('This site turned picture-in-picture off for its video.');
+        else if (result === 'unprotected') showNotice('Picture-in-picture is off: its window could not be hidden from screen capture.');
         else if (result === 'err') showNotice('Could not start picture-in-picture for this video.');
         return;
       }
@@ -476,10 +465,11 @@
     let canGoForward = false;
     try { canGoBack = tab.webview.canGoBack(); canGoForward = tab.webview.canGoForward(); } catch {}
     let inPip = false;
+    let pipAllowed = false;
     if (params.mediaType === 'video') {
-      try { inPip = !!(await tab.webview.executeJavaScript('!!document.pictureInPictureElement')); } catch {}
+      try { ({ inPip, allowed: pipAllowed } = await window.workspace.pipState(tab.webview.getWebContentsId())); } catch {}
     }
-    const items = PWContextMenu.pageMenu(params, { sideNote: noteBeside(), recent: notesUI.recent(6), canGoBack, canGoForward, inPip });
+    const items = PWContextMenu.pageMenu(params, { sideNote: noteBeside(), recent: notesUI.recent(6), canGoBack, canGoForward, inPip, pipAllowed });
     if (!items.length) return;
     // x, y are already in the window's coordinates (measured), not the page's.
     ctxMenu.show(items, params.x, params.y, (item) => {
@@ -575,7 +565,7 @@
       detail.textContent = s.detail || '';
       row.append(icon, label, detail);
       // mousedown, so the address bar keeps focus until the pick is done
-      row.addEventListener('mousedown', (e) => { e.preventDefault(); runSuggestion(s); });
+      row.addEventListener('mousedown', (e) => { e.preventDefault(); if (e.button === 0) runSuggestion(s); });
       return row;
     }));
     suggestBox.style.left = `${url.offsetLeft}px`;
@@ -595,7 +585,7 @@
     closeSuggest();
     if (!item) return;
     if (item.kind === 'tab') { tabs.activate(item.tabId); focusPage(); return; }
-    if (item.kind === 'group') { savedGroups.openSaved(item.groupId); return; }
+    if (item.kind === 'group') { savedGroups.openSaved(item.groupId).then(focusPage); return; }
     navigateAndFocus(item.url);
   }
   // ↑ ↓ choose, Enter goes (to the chosen line, else to what's typed), Esc closes the

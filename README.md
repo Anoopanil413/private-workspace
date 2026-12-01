@@ -258,7 +258,7 @@ file picker, which is also hidden.
 | Links that open a new tab (`target=_blank`, Ctrl+click) | Open as a tab inside the workspace. `window.open()` with a size (sign-in pop-ups) still gets a protected pop-up window, so logins keep working | Unit-tested (`routeWindowOpen`) |
 | Ads and trackers | Requests to known ad/tracking servers are blocked (Ghostery's prebuilt EasyList + EasyPrivacy lists, downloaded on first launch and refreshed weekly). The 🛡 badge shows the count; switch it off per site | Unit-tested (`adblock`) |
 | Window titles in the taskbar and Alt+Tab | Every window, including pages' pop-ups, keeps the title "Private Workspace" | Unit-tested (`lockTitle`) |
-| Picture-in-picture video | The small floating video window is created by this process, so `native-guard.js` protects it like the other windows; the panic key closes it | Windows reports it protected (smoke test) |
+| Picture-in-picture video | The small floating video window is created by this process, so `native-guard.js` protects it like the other windows. Picture-in-picture is only offered while that protection runs. The panic key hides it (natively, so a hung page or a video inside a frame can't keep it on screen) and brings it back with the rest | Windows reports it protected; hidden by the panic key (smoke test) |
 | Someone walks up / you need it gone now | Panic key **Ctrl+Shift+H** hides every window (also from the taskbar and Alt+Tab), from any app; press again to restore. Launching the app again also brings it back (only one copy ever runs, so two copies can't overwrite each other's notes) | Unit-tested (`createPanic`) |
 
 ## Limits

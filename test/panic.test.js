@@ -93,3 +93,13 @@ test('toggle runs onHide after hiding (picture-in-picture closes too), not when 
   panic.toggle();
   assert.equal(hides, 1);
 });
+
+test('toggle runs onShow after bringing the windows back', () => {
+  const { createPanic } = require('../lib/panic');
+  const win = { visible: true, isDestroyed: () => false, isVisible() { return this.visible; }, hide() { this.visible = false; }, show() { this.visible = true; }, focus() {}, setSkipTaskbar() {} };
+  const seen = [];
+  const panic = createPanic(() => [win], { onHide: () => seen.push('hide'), onShow: () => seen.push('show') });
+  panic.toggle();
+  panic.toggle();
+  assert.deepEqual(seen, ['hide', 'show']);
+});

@@ -51,7 +51,8 @@
     }
     if (p.mediaType === 'video') {
       groups.push([
-        { label: ctx.inPip ? 'Leave picture in picture' : 'Picture in picture', action: 'pip' },
+        // Only while the floating window can be protected from capture (native-guard).
+        ...(ctx.pipAllowed || ctx.inPip ? [{ label: ctx.inPip ? 'Leave picture in picture' : 'Picture in picture', action: 'pip' }] : []),
         ...(isWeb(p.srcURL) ? [{ label: 'Copy video address', action: 'copy-link', url: p.srcURL }] : []),
       ]);
     }

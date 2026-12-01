@@ -20,5 +20,15 @@
     return audible ? '🔊' : '';
   }
 
-  return { faviconOk, audioLabel, FAVICON_MAX };
+  // Which of a page's icons to try, in its order: web or data: images, never SVG (many
+  // sites list an SVG first and a PNG/ICO after it), at most 3.
+  function faviconCandidates(urls) {
+    const isSvg = (u) => /^data:image\/svg/i.test(u) || /\.svg(?:[?#]|$)/i.test(u);
+    return (Array.isArray(urls) ? urls : [])
+      .map(String)
+      .filter((u) => /^(https?:|data:image\/)/i.test(u) && !isSvg(u))
+      .slice(0, 3);
+  }
+
+  return { faviconOk, faviconCandidates, audioLabel, FAVICON_MAX };
 });

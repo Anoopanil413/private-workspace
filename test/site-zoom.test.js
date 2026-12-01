@@ -34,3 +34,15 @@ test('setSiteZoom stores a zoom, 100 % removes it, and the input is left alone',
   assert.equal(setSiteZoom(a, 'about:blank', 2), a, 'non-web pages change nothing');
   assert.equal(setSiteZoom(a, 'https://x.test/', 99), a, 'out of range changes nothing');
 });
+
+test('setSiteZoom keeps the 1000 most recently zoomed sites (the oldest is dropped)', () => {
+  let prefs = emptyZoomPrefs();
+  for (let i = 0; i < 1000; i++) prefs = setSiteZoom(prefs, `https://s${i}.test/`, 1.1);
+  prefs = setSiteZoom(prefs, 'https://s0.test/', 1.25); // s0 zoomed again: now the newest
+  prefs = setSiteZoom(prefs, 'https://new.test/', 1.5);
+  assert.equal(Object.keys(prefs.sites).length, 1000);
+  assert.equal(prefs.sites['new.test'], 1.5);
+  assert.equal(prefs.sites['s0.test'], 1.25);
+  assert.equal(prefs.sites['s1.test'], undefined, 'the oldest goes');
+  assert.deepEqual(validateZoomPrefs(prefs), prefs, 'what is saved is what is kept');
+});

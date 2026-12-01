@@ -43,7 +43,7 @@ test('suggest: matches the title or the address without https:// and www., ignor
 
 test('suggest: an address gives "Go to", and the same page is offered once (the open tab wins)', () => {
   const items = suggest('docs.example.com/main', sources);
-  assert.deepEqual(kinds(items), ['tab:Main docs', 'go:docs.example.com/main']);
+  assert.deepEqual(kinds(items), ['tab:Main docs', 'go:Go to docs.example.com/main']);
   assert.equal(items.at(-1).url, 'https://docs.example.com/main');
 });
 

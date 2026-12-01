@@ -20,7 +20,7 @@
     if (!url) return null;
     return url.startsWith(SEARCH)
       ? { kind: 'search', label: `Search DuckDuckGo for "${text}"`, detail: '', url }
-      : { kind: 'go', label: bare(url), detail: '', url };
+      : { kind: 'go', label: `Go to ${bare(url)}`, detail: '', url };
   }
 
   function suggest(query, { tabs = [], bookmarks = [], groups = [], activeId = null } = {}) {

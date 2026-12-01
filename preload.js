@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('workspace', {
   copyText: (text) => ipcRenderer.invoke('page:copy-text', String(text)),
   copyImage: (webContentsId, x, y, src) => ipcRenderer.invoke('page:copy-image', { webContentsId, x, y, src: String(src || '') }),
   leaveFullscreen: () => ipcRenderer.invoke('page:leave-fullscreen'),
+  pipState: (webContentsId) => ipcRenderer.invoke('page:pip-state', Number(webContentsId)),
+  pip: (webContentsId, x, y) => ipcRenderer.invoke('page:pip', { webContentsId: Number(webContentsId), x: Number(x), y: Number(y) }),
   onTabFavicon: (fn) => ipcRenderer.on('tab:favicon', (_e, msg) => fn({
     webContentsId: Number(msg && msg.webContentsId),
     dataUrl: msg && typeof msg.dataUrl === 'string' && msg.dataUrl.startsWith('data:image/') ? msg.dataUrl : null,

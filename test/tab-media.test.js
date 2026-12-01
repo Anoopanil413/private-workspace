@@ -19,3 +19,13 @@ test('audioLabel: 🔊 while playing, 🔇 when muted, nothing when silent', () 
   assert.equal(audioLabel({ audible: false, muted: true }), '🔇');
   assert.equal(audioLabel({ audible: false, muted: false }), '');
 });
+
+test('faviconCandidates: web or data: bitmap icons, in order, skipping SVGs, at most 3', () => {
+  const { faviconCandidates } = require('../renderer/tab-media');
+  assert.deepEqual(faviconCandidates([
+    'https://github.com/favicon.svg', 'data:image/svg+xml;base64,AAA', 'chrome://x', 'https://github.com/favicon.png',
+    'data:image/png;base64,AAA', 'https://x.test/a.ico', 'https://x.test/b.ico',
+  ]), ['https://github.com/favicon.png', 'data:image/png;base64,AAA', 'https://x.test/a.ico']);
+  assert.deepEqual(faviconCandidates(['https://x.test/icon.SVG?v=2']), []);
+  assert.deepEqual(faviconCandidates(null), []);
+});
