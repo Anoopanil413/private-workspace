@@ -56,3 +56,11 @@ test('addressToUrl opens sites, local addresses with ports, and searches everyth
   assert.equal(addressToUrl('node.js'), 'https://node.js');
   assert.equal(addressToUrl('  '), null);
 });
+
+test('quick open uses a new tab, except when the shown tab is a blank new tab', () => {
+  const { opensInNewTab } = require('../renderer/tabs');
+  assert.equal(opensInNewTab({ url: 'https://mail.test/' }), true);
+  assert.equal(opensInNewTab({ url: 'about:blank' }), false);
+  assert.equal(opensInNewTab({ url: '' }), false);
+  assert.equal(opensInNewTab(null), true, 'no tab at all: open one');
+});

@@ -89,7 +89,7 @@ The usual browser keys work, also while you're typing inside a web page:
 | Alt+← / Alt+→, mouse back/forward buttons | Back / forward |
 | Ctrl+F, then Enter / Shift+Enter, F3 / Shift+F3 | Find in page, next / previous match |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / reset |
-| Ctrl+D | Add the page to quick open |
+| Ctrl+D | Add the page to quick open (its links open in a new tab, or in the tab you're on if that one is blank) |
 | Ctrl+Shift+N | Notes beside the page (open / close) |
 
 The address bar opens sites (`example.com`), local addresses (`localhost:3000`, `192.168.1.10`) and searches

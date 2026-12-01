@@ -428,5 +428,9 @@
     };
   }
 
-  return { createTabs, nextActiveAfterClose, tabLabel, cycleIndex, indexForNumber, addressToUrl, NEW_TAB_URL };
+  // Quick-open links get their own tab, except that a blank new tab is used rather than
+  // left behind empty.
+  const opensInNewTab = (tab) => !tab || !!(tab.url && tab.url !== NEW_TAB_URL);
+
+  return { createTabs, opensInNewTab, nextActiveAfterClose, tabLabel, cycleIndex, indexForNumber, addressToUrl, NEW_TAB_URL };
 });

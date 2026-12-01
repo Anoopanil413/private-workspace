@@ -87,7 +87,11 @@
     bar: document.getElementById('bookmarks'),
     star: document.getElementById('star'),
     getCurrent: () => { const t = tabs.active(); return t ? { title: t.title, url: t.url } : null; },
-    onOpen: navigate,
+    onOpen: (s) => {
+      if (!PWTabs.opensInNewTab(tabs.active())) { navigateAndFocus(s); return; }
+      const u = toUrl(s);
+      if (u) { tabs.open(u); tabs.active().webview.focus(); }
+    },
   });
   const darkButton = PWDarkUI.createDarkButton({
     button: document.getElementById('dark-btn'),
