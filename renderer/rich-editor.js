@@ -22,7 +22,38 @@
   const escape = (s) => s.replace(/[&<>"']/g, (c) => ESC[c]);
   const CHECKLIST = 'ul[data-type="checklist"]';
 
-  function createRichEditor({ editor, toolbar, onChange }) {
+  // Images go into notes shrunk (longest side 1600 px, WebP) and at most 3 MB each, so a
+  // phone photo doesn't make the encrypted notes file huge. Returns a data: URL.
+  const MAX_IMAGE_DATA = 3 * 1024 * 1024;
+  const isImageFile = (f) => f && /^image\/(png|jpeg|gif|webp|bmp)$/i.test(f.type);
+  async function shrinkImage(blob, { maxSide = 1600, type = 'image/webp', quality = 0.85 } = {}) {
+    const bitmap = await createImageBitmap(blob);
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    if (bitmap.close) bitmap.close();
+    return canvas.toDataURL(type, quality);
+  }
+  // data: URL -> Blob without fetch (the page's CSP has no connect-src).
+  function dataUrlToBlob(dataUrl) {
+    const [head, b64] = String(dataUrl).split(',');
+    const type = (/^data:([^;]+)/.exec(head) || [])[1] || 'application/octet-stream';
+    const bin = atob(b64 || '');
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type });
+  }
+  // A note-ready <img> for an image file or blob, or null (with a reason) when it can't be.
+  async function noteImage(blob) {
+    let dataUrl;
+    try { dataUrl = await shrinkImage(blob); } catch { return { error: 'this image could not be read' }; }
+    if (dataUrl.length * 0.75 > MAX_IMAGE_DATA) return { error: 'the image is too large, even after shrinking' };
+    return { html: `<img src="${dataUrl}" alt="">` };
+  }
+
+  function createRichEditor({ editor, toolbar, onChange, onNotice = () => {} }) {
     const RT = self.PWRichText;
     const sel = () => window.getSelection();
     let plainPaste = false;
@@ -232,8 +263,21 @@
       changed();
     });
 
+    // Pasted or dropped image files go in shrunk, at the caret.
+    async function insertImages(files) {
+      for (const f of files) {
+        const img = await noteImage(f);
+        if (img.error) { onNotice(`Image not added: ${img.error}.`); continue; }
+        exec('insertHTML', RT.sanitizeHtml(img.html));
+        scrub();
+      }
+      changed();
+    }
+
     editor.addEventListener('paste', (e) => {
       e.preventDefault();
+      const images = [...(e.clipboardData.files || [])].filter(isImageFile);
+      if (images.length) { insertImages(images); plainPaste = false; return; }
       const html = e.clipboardData.getData('text/html');
       const text = e.clipboardData.getData('text/plain');
       if (html && !plainPaste) exec('insertHTML', RT.sanitizeHtml(html));
@@ -250,6 +294,13 @@
     editor.addEventListener('drop', (e) => {
       if (dragFromEditor) return;
       e.preventDefault();
+      const images = [...(e.dataTransfer.files || [])].filter(isImageFile);
+      if (images.length) {
+        const at = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
+        if (at) { sel().removeAllRanges(); sel().addRange(at); }
+        insertImages(images);
+        return;
+      }
       const html = e.dataTransfer.getData('text/html');
       const text = e.dataTransfer.getData('text/plain');
       if (!html && !text) return;
@@ -303,5 +354,5 @@
     };
   }
 
-  return { editorShortcut, createRichEditor };
+  return { editorShortcut, createRichEditor, shrinkImage, noteImage, dataUrlToBlob, MAX_IMAGE_DATA };
 });

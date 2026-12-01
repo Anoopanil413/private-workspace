@@ -210,7 +210,12 @@ Notes are rich text: formatting shows as you type. Use the toolbar above the not
 | Ctrl+Shift+V | Paste as plain text |
 
 Pasting from web pages, Word or Google Docs keeps bold, italic, underline, strikethrough, lists and headings;
-fonts, colours, images, links and scripts are removed. Notes written in Markdown by older versions are converted
+fonts, colours, links and scripts are removed.
+
+**Images:** paste or drop a picture or screenshot into a note, or right-click an image on a page → **Add image to
+note**. Images are shrunk (longest side 1600 px, WebP; at most 3 MB each) and stored inside the note, so they're
+encrypted with it and go into `.pwnotes` exports; a `.txt` export shows `[image]`. Images from the web are never
+linked, only copied in (remote image addresses and SVGs are always removed). Notes written in Markdown by older versions are converted
 to formatted notes the first time they open.
 
 ## How it's protected

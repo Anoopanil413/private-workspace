@@ -97,7 +97,12 @@ test('validateNotes rejects a note without a string body', () => {
 test('validateNotes rejects more than 2000 notes and oversized bodies', () => {
   const many = Array.from({ length: 2001 }, (_, i) => ({ id: String(i), body: '', updated: 1 }));
   assert.throws(() => validateNotes({ version: 1, notes: many }), TypeError);
-  assert.throws(() => validateNotes({ version: 1, notes: [{ id: 'a', body: 'x'.repeat(1_000_001), updated: 1 }] }), TypeError);
+  assert.throws(() => validateNotes({ version: 1, notes: [{ id: 'a', body: 'x'.repeat(15_000_001), updated: 1 }] }), TypeError);
+});
+
+test('validateNotes accepts a note of 10 MB (images in notes)', () => {
+  const clean = validateNotes({ version: 1, notes: [{ id: 'a', body: 'x'.repeat(10_000_000), updated: 1 }] });
+  assert.equal(clean.notes[0].body.length, 10_000_000);
 });
 
 test('validateNotes drops unknown fields', () => {

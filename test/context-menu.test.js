@@ -106,10 +106,10 @@ test('pageMenu: a web link can open in a new tab and be copied; other links can 
 
 test('pageMenu: an image gets open, copy, copy address and save; a linked image gets both sets', () => {
   const img = params({ mediaType: 'image', srcURL: 'https://x.test/p.png' });
-  assert.deepEqual(labels(pageMenu(img, ctx())), ['Open image in new tab', 'Copy image', 'Copy image address', 'Save image']);
+  assert.deepEqual(labels(pageMenu(img, ctx())), ['Open image in new tab', 'Copy image', 'Copy image address', 'Save image', 'Add image to note']);
   const linked = pageMenu({ ...img, linkURL: 'https://x.test/a' }, ctx());
-  assert.deepEqual(labels(linked), ['Open link in new tab', 'Copy link address', 'Open image in new tab', 'Copy image', 'Copy image address', 'Save image']);
-  assert.deepEqual(labels(pageMenu(params({ mediaType: 'image', srcURL: 'data:image/png;base64,AAA' }), ctx())), ['Copy image'],
+  assert.deepEqual(labels(linked), ['Open link in new tab', 'Copy link address', 'Open image in new tab', 'Copy image', 'Copy image address', 'Save image', 'Add image to note']);
+  assert.deepEqual(labels(pageMenu(params({ mediaType: 'image', srcURL: 'data:image/png;base64,AAA' }), ctx())), ['Copy image', 'Add image to note'],
     'a data: image can only be copied');
 });
 
@@ -180,4 +180,13 @@ test('pageMenu: a video offers picture-in-picture (or leaving it) and, for a web
   assert.deepEqual(labels(pageMenu(params({ mediaType: 'video', srcURL: 'blob:https://v.test/123' }), ctx({ pipAllowed: true }))), ['Picture in picture']);
   // the floating window couldn't be protected from capture: not offered
   assert.deepEqual(labels(pageMenu(video, ctx({ pipAllowed: false }))), ['Copy video address']);
+});
+
+test('pageMenu: an image can be added to a note: the note beside the page, recent notes, or a new one', () => {
+  const img = params({ mediaType: 'image', srcURL: 'https://x.test/p.png' });
+  const items = pageMenu(img, ctx({ sideNote: { id: 'n2', title: 'Flat' }, recent: [{ id: 'n1', title: 'One' }, { id: 'n2', title: 'Flat' }] }));
+  assert.deepEqual(labels(items), ['Open image in new tab', 'Copy image', 'Copy image address', 'Save image', 'Add image to "Flat"', 'Add image to note']);
+  const sub = byLabel(items, 'Add image to note').items.filter((i) => !i.separator);
+  assert.deepEqual(sub.map((i) => `${i.action}:${i.noteId}`), ['add-image:n1', 'add-image:null']);
+  assert.equal(byLabel(items, 'Add image to "Flat"').action, 'add-image');
 });

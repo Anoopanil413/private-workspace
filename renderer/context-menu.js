@@ -11,21 +11,26 @@
   const TITLE_MAX = 40;
   const short = (s) => (s.length > TITLE_MAX ? `${s.slice(0, TITLE_MAX)}…` : s);
 
-  // The menu for selected page text. sideNote: the note open beside the page, if any.
-  function selectionMenu({ selectionText, sideNote, recent }) {
-    if (!String(selectionText || '').trim()) return [];
-    const items = [{ label: 'Copy', action: 'copy' }, { separator: true }];
-    if (sideNote) items.push({ label: `Add to "${short(sideNote.title)}"`, action: 'add', noteId: sideNote.id });
-    const others = recent.filter((n) => !sideNote || n.id !== sideNote.id).slice(0, RECENT);
+  // "Add … to <note beside the page>" and "Add … to note ▸ recent notes / ＋ New note".
+  function noteTargets({ sideNote, recent }, action, what) {
+    const items = [];
+    if (sideNote) items.push({ label: `Add ${what}to "${short(sideNote.title)}"`, action, noteId: sideNote.id });
+    const others = (recent || []).filter((n) => !sideNote || n.id !== sideNote.id).slice(0, RECENT);
     items.push({
-      label: 'Add to note',
+      label: `Add ${what}to note`,
       items: [
-        ...others.map((n) => ({ label: short(n.title), action: 'add', noteId: n.id })),
+        ...others.map((n) => ({ label: short(n.title), action, noteId: n.id })),
         ...(others.length ? [{ separator: true }] : []),
-        { label: '＋ New note', action: 'add', noteId: null },
+        { label: '＋ New note', action, noteId: null },
       ],
     });
     return items;
+  }
+
+  // The menu for selected page text. sideNote: the note open beside the page, if any.
+  function selectionMenu({ selectionText, sideNote, recent }) {
+    if (!String(selectionText || '').trim()) return [];
+    return [{ label: 'Copy', action: 'copy' }, { separator: true }, ...noteTargets({ sideNote, recent }, 'add', '')];
   }
 
   const isWeb = (u) => /^https?:\/\//i.test(String(u || ''));
@@ -64,6 +69,7 @@
         ...(web ? [{ label: 'Copy image address', action: 'copy-image-url', url: p.srcURL },
           { label: 'Save image', action: 'save-image', url: p.srcURL }] : []),
       ]);
+      groups.push(noteTargets(ctx, 'add-image', 'image '));
     }
     const selection = selectionMenu({ selectionText: p.selectionText, sideNote: ctx.sideNote, recent: ctx.recent });
     if (p.isEditable) {

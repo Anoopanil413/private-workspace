@@ -39,6 +39,7 @@
       editor: $('#notes'),
       toolbar: $('#notes-format'),
       onChange: onEdit,
+      onNotice,
     });
 
     async function saveNow() {

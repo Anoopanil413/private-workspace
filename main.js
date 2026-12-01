@@ -507,6 +507,29 @@ async function framesInPip(page) {
   const answers = await Promise.all(framesOf(page).map((f) => withinMs(f.executeJavaScript('!!document.pictureInPictureElement'), 300, false)));
   return framesOf(page).filter((_f, i) => answers[i] === true);
 }
+// "Add image to note": the image fetched again through the page's own session (like
+// Copy image), at most 20 MB in 10 s, bitmap types only; the host page shrinks it.
+ipcMain.handle('page:image-data', async (event, { webContentsId, src } = {}) => {
+  const page = pipPage(event, webContentsId);
+  if (!page || typeof src !== 'string') return null;
+  if (/^data:image\/(png|jpeg|gif|webp|bmp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(src)) return src.length <= MAX_IMAGE_BYTES * 1.4 ? src : null;
+  if (!WEB_URL.test(src)) return null;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), IMAGE_TIMEOUT_MS);
+  try {
+    const res = await page.session.fetch(src, { signal: stop.signal });
+    if (!res.ok) return null;
+    const type = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!/^image\/(png|jpeg|gif|webp|bmp)$/.test(type)) return null;
+    const bytes = await readCapped(res, MAX_IMAGE_BYTES);
+    return bytes && bytes.length ? `data:${type};base64,${bytes.toString('base64')}` : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
 ipcMain.handle('page:pip-state', async (event, webContentsId) => {
   const page = pipPage(event, webContentsId);
   if (!page) return { allowed: false, inPip: false };

@@ -55,3 +55,9 @@ test('clipHtml gives nothing for an empty selection', () => {
   assert.equal(clipHtml({ text: '', title: 'T', url: 'https://e.com/' }), '');
   assert.equal(clipHtml({ text: '  \n ', title: 'T', url: 'https://e.com/' }), '');
 });
+
+test('sourceHtml: the "— title · address" line on its own', () => {
+  const { sourceHtml } = require('../renderer/clip');
+  assert.equal(sourceHtml({ title: 'Flat <b>', url: 'https://homes.test/a?x=1' }), '<div>— Flat &lt;b&gt; · homes.test/a</div>');
+  assert.equal(sourceHtml({ title: '', url: 'about:blank' }), '');
+});

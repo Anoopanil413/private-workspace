@@ -422,6 +422,19 @@
         return;
       }
       case 'save-image': safely(() => w.downloadURL(item.url)); return;
+      case 'add-image': {
+        let data = null;
+        try { data = await window.workspace.imageData(w.getWebContentsId(), params.srcURL); } catch {}
+        const img = data ? await PWRichEditor.noteImage(PWRichEditor.dataUrlToBlob(data)) : { error: 'the site did not hand over the image' };
+        if (img.error) { showNotice(`Could not add the image: ${img.error}.`); return; }
+        const note = await notesUI.append(item.noteId, `<p>${img.html}</p>${PWClip.sourceHtml({ title: tab.title, url: tab.url })}`);
+        if (!note.ok) { showNotice(`Could not add the image to a note: ${note.error || 'unknown error'}.`, { sticky: true }); return; }
+        const shownNote = noteBeside();
+        showNotice(`Image added to "${note.title}".`, shownNote && shownNote.id === note.id ? {} : {
+          action: { label: 'Show', onClick: () => showNoteBeside(note.id) },
+        });
+        return;
+      }
       case 'pip': {
         // Done by the main process (it reaches videos inside frames too).
         const r = w.getBoundingClientRect();
