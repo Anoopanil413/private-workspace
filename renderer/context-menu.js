@@ -1,6 +1,6 @@
 // Right-click menus drawn by the host page (HTML), so they stay inside the protected
 // window: a native Windows menu is a separate window that screen capture could see.
-// Item = { label, action?, noteId?, items?: Item[], separator?: true }
+// Item = { label, action?, noteId?, url?, word?, items?: Item[], separator?: true, disabled?: true, color? }
 // UMD: window.PWContextMenu / module.exports.
 (function (root, factory) {
   const api = factory();
@@ -25,6 +25,65 @@
         { label: '＋ New note', action: 'add', noteId: null },
       ],
     });
+    return items;
+  }
+
+  const isWeb = (u) => /^https?:\/\//i.test(String(u || ''));
+  const off = (on) => (on ? {} : { disabled: true });
+
+  // The menu for any right-click on a page, from Electron's ContextMenuParams:
+  // spelling fixes, a link, an image, a text box, selected text, or the page itself.
+  // ctx = { sideNote, recent, canGoBack, canGoForward }.
+  function pageMenu(p, ctx) {
+    const groups = [];
+    const f = p.editFlags || {};
+    if (p.isEditable && p.misspelledWord) {
+      const words = (p.dictionarySuggestions || []).slice(0, 5);
+      groups.push(words.length
+        ? words.map((w) => ({ label: w, action: 'spell', word: w }))
+        : [{ label: 'No spelling suggestions', disabled: true }]);
+    }
+    if (p.linkURL) {
+      groups.push([
+        ...(isWeb(p.linkURL) ? [{ label: 'Open link in new tab', action: 'open-link', url: p.linkURL }] : []),
+        { label: 'Copy link address', action: 'copy-link', url: p.linkURL },
+      ]);
+    }
+    if (p.mediaType === 'image' && p.srcURL) {
+      const web = isWeb(p.srcURL);
+      groups.push([
+        ...(web ? [{ label: 'Open image in new tab', action: 'open-image', url: p.srcURL }] : []),
+        { label: 'Copy image', action: 'copy-image' },
+        ...(web ? [{ label: 'Copy image address', action: 'copy-image-url', url: p.srcURL },
+          { label: 'Save image', action: 'save-image', url: p.srcURL }] : []),
+      ]);
+    }
+    const selection = selectionMenu({ selectionText: p.selectionText, sideNote: ctx.sideNote, recent: ctx.recent });
+    if (p.isEditable) {
+      groups.push([{ label: 'Undo', action: 'undo', ...off(f.canUndo) }, { label: 'Redo', action: 'redo', ...off(f.canRedo) }]);
+      groups.push([
+        { label: 'Cut', action: 'cut', ...off(f.canCut) },
+        { label: 'Copy', action: 'copy', ...off(f.canCopy) },
+        { label: 'Paste', action: 'paste', ...off(f.canPaste) },
+        { label: 'Paste as plain text', action: 'paste-plain', ...off(f.canPaste) },
+      ]);
+      groups.push([{ label: 'Select all', action: 'select-all', ...off(f.canSelectAll) }]);
+      if (selection.length) groups.push(selection.filter((i) => i.action !== 'copy' && !i.separator));
+    } else if (selection.length) {
+      groups.push(selection.filter((i) => !i.separator));
+    }
+    if (!groups.length) {
+      groups.push([
+        { label: 'Back', action: 'back', ...off(ctx.canGoBack) },
+        { label: 'Forward', action: 'forward', ...off(ctx.canGoForward) },
+        { label: 'Reload', action: 'reload' },
+      ]);
+    }
+    const items = [];
+    for (const g of groups.filter((x) => x.length)) {
+      if (items.length) items.push({ separator: true });
+      items.push(...g);
+    }
     return items;
   }
 
@@ -70,6 +129,7 @@
         btn.type = 'button';
         btn.setAttribute('role', 'menuitem');
         btn.textContent = item.label;
+        if (item.disabled) btn.setAttribute('aria-disabled', 'true');
         if (item.color) { // a colour swatch before the label (tab group colours)
           const dot = doc.createElement('span');
           dot.className = 'ctx-dot';
@@ -96,8 +156,8 @@
           btn._open = () => openSub(wrap, true);
           into.append(wrap);
         } else {
-          btn.addEventListener('click', () => pick(item));
-          btn._pick = () => pick(item);
+          btn.addEventListener('click', () => { if (!item.disabled) pick(item); });
+          btn._pick = () => { if (!item.disabled) pick(item); };
           btn.addEventListener('mouseenter', () => btn.focus());
           into.append(btn);
         }
@@ -146,5 +206,5 @@
     return { show, hide, isOpen: () => !root.hidden };
   }
 
-  return { selectionMenu, createMenu };
+  return { selectionMenu, pageMenu, createMenu };
 });

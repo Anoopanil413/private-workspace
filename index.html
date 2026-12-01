@@ -153,6 +153,8 @@
   .ctx-menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 5px;
                      padding: 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
   .ctx-menu button:hover, .ctx-menu button:focus { background: var(--chip); outline: none; }
+  .ctx-menu button[aria-disabled="true"] { opacity: .45; cursor: default; }
+  .ctx-menu button[aria-disabled="true"]:hover { background: transparent; }
   .ctx-arrow { float: right; color: var(--muted); }
   /* saved tab groups (renderer/groups-ui.js) */
   .groups-pop { left: 130px; right: auto; min-width: 330px; max-width: 420px; max-height: 70vh; overflow-y: auto; gap: 6px; }

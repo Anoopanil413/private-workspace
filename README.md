@@ -134,6 +134,19 @@ The app remembers whether it was open and its width. It's the same note as on th
 in it, the formatting keys below work, and browser keys the editor doesn't use (Ctrl+T, Ctrl+W, Ctrl+L …) still
 do. In a very narrow window the panel hides until there's room.
 
+## Right-click menus
+
+Right-click works like in other browsers, in a menu drawn inside the app's window (so screen capture doesn't see
+it either):
+
+| Where | Menu |
+|---|---|
+| A text box | Undo, Redo, Cut, Copy, Paste, Paste as plain text, Select all (greyed out when the box doesn't allow it, for example Copy in a password field). On a misspelled word, the spelling suggestions come first. |
+| A link | Open link in new tab (in the background), Copy link address |
+| An image | Open image in new tab, Copy image, Copy image address, Save image (to `Downloads\Private Workspace`) |
+| Selected text | Copy, and Add to note (below) |
+| Anywhere else on a page | Back, Forward, Reload |
+
 ## Send selected text to a note
 
 Select text on a web page and right-click it:

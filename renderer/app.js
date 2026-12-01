@@ -341,7 +341,31 @@
     return PWClip.pickSelection(full, fromMenu);
   }
   async function onMenuPick(item, tab, params) {
-    if (item.action === 'copy') { try { tab.webview.copy(); } catch {} return; }
+    const w = tab.webview;
+    const safely = (fn) => { try { fn(); } catch { /* page gone */ } };
+    switch (item.action) {
+      case 'spell': safely(() => w.replaceMisspelling(item.word)); return;
+      case 'undo': safely(() => w.undo()); return;
+      case 'redo': safely(() => w.redo()); return;
+      case 'cut': safely(() => w.cut()); return;
+      case 'copy': safely(() => w.copy()); return;
+      case 'paste': safely(() => w.paste()); return;
+      case 'paste-plain': safely(() => w.pasteAndMatchStyle()); return;
+      case 'select-all': safely(() => w.selectAll()); return;
+      case 'open-link': case 'open-image': tabs.open(item.url, { background: true }); return;
+      case 'copy-link': case 'copy-image-url': window.workspace.copyText(item.url); return;
+      case 'copy-image': {
+        // copyImageAt wants the page's own coordinates; the menu's are the window's.
+        const r = w.getBoundingClientRect();
+        safely(() => window.workspace.copyImage(w.getWebContentsId(), Math.round(params.x - r.left), Math.round(params.y - r.top), params.srcURL));
+        return;
+      }
+      case 'save-image': safely(() => w.downloadURL(item.url)); return;
+      case 'back': safely(() => w.goBack()); return;
+      case 'forward': safely(() => w.goForward()); return;
+      case 'reload': safely(() => w.reload()); return;
+      default: break;
+    }
     if (item.action !== 'add') return;
     const html = PWClip.clipHtml({ text: await selectedText(tab, params.selectionText), title: tab.title, url: tab.url });
     if (!html) return;
@@ -362,7 +386,10 @@
     const tab = tabs.list().find((t) => t.webview === e.target);
     const params = e.params;
     if (!tab || !params) return;
-    const items = PWContextMenu.selectionMenu({ selectionText: params.selectionText, sideNote: noteBeside(), recent: notesUI.recent(6) });
+    let canGoBack = false;
+    let canGoForward = false;
+    try { canGoBack = tab.webview.canGoBack(); canGoForward = tab.webview.canGoForward(); } catch {}
+    const items = PWContextMenu.pageMenu(params, { sideNote: noteBeside(), recent: notesUI.recent(6), canGoBack, canGoForward });
     if (!items.length) return;
     // x, y are already in the window's coordinates (measured), not the page's.
     ctxMenu.show(items, params.x, params.y, (item) => {

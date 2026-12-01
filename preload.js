@@ -7,6 +7,9 @@ contextBridge.exposeInMainWorld('workspace', {
     fn(String(msg && msg.text), { sticky: Boolean(msg && msg.sticky) })),
   onUpdateReady: (fn) => ipcRenderer.on('update:ready', (_e, msg) => fn({ version: String(msg && msg.version) })),
   installUpdate: () => ipcRenderer.invoke('update:install'),
+  // Right-click menu picks: copy a link/image address, or an image from a page.
+  copyText: (text) => ipcRenderer.invoke('page:copy-text', String(text)),
+  copyImage: (webContentsId, x, y, src) => ipcRenderer.invoke('page:copy-image', { webContentsId, x, y, src: String(src || '') }),
   onPageScroll: (fn) => ipcRenderer.on('workspace-page-scroll', () => fn()),
   onWindowFocus: (fn) => ipcRenderer.on('workspace-focus', (_e, msg) => fn({ focused: Boolean(msg && msg.focused) })),
   onShortcut: (fn) => ipcRenderer.on('workspace-shortcut', (_e, msg) => fn({ action: String(msg && msg.action) })),

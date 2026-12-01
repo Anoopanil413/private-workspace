@@ -1,7 +1,7 @@
 // Private Workspace — windows whose contents are excluded from screen capture.
 // setContentProtection(true) calls SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE),
 // so screenshots, screen-share and tracker captures do not see these windows.
-const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, safeStorage, session, webContents } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, safeStorage, session, webContents } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -377,6 +377,45 @@ ipcMain.handle('session:save', async (event, session) => {
   } catch {
     return { ok: false };
   }
+});
+
+// Right-click menu picks (renderer/context-menu.js). Only the host page may ask, and an
+// image is only copied from one of its own tabs.
+const MAX_COPY_TEXT = 8 * 1024;
+ipcMain.handle('page:copy-text', async (event, text) => {
+  if (event.sender !== mainWin?.webContents || typeof text !== 'string') return false;
+  try { await clipboard.writeText(text.slice(0, MAX_COPY_TEXT)); return true; } catch { return false; }
+});
+// The image is fetched again through the page's own session (its cookies) and put on
+// the clipboard as PNG: copyImageAt leaves the clipboard empty in Electron 44. Formats
+// Windows can't decode (WebP, GIF, SVG …) fall back to copyImageAt.
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+async function imageAsPng(page, src) {
+  let bytes = null;
+  if (/^data:image\/[\w.+-]+;base64,/i.test(src)) {
+    bytes = Buffer.from(src.slice(src.indexOf(',') + 1), 'base64');
+  } else if (WEB_URL.test(src)) {
+    const res = await page.session.fetch(src);
+    if (!res.ok) return null;
+    bytes = Buffer.from(await res.arrayBuffer());
+  }
+  if (!bytes || !bytes.length || bytes.length > MAX_IMAGE_BYTES) return null;
+  const img = nativeImage.createFromBuffer(bytes);
+  return img.isEmpty() ? null : img.toPNG();
+}
+ipcMain.handle('page:copy-image', async (event, { webContentsId, x, y, src } = {}) => {
+  if (event.sender !== mainWin?.webContents || !Number.isInteger(webContentsId)) return false;
+  const page = webContents.fromId(webContentsId);
+  if (!page || page.isDestroyed() || page.getType() !== 'webview' || page.hostWebContents !== mainWin.webContents) return false;
+  try {
+    const png = typeof src === 'string' ? await imageAsPng(page, src) : null;
+    if (png) {
+      await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+      return true;
+    }
+  } catch { /* fall back below */ }
+  if (Number.isFinite(x) && Number.isFinite(y)) page.copyImageAt(Math.round(x), Math.round(y));
+  return true;
 });
 
 // Saved tab groups, reopened from the 🗂 menu (renderer/tab-groups.js has the rules).
