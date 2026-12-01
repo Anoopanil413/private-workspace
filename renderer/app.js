@@ -836,6 +836,45 @@
   const noHash = (u) => String(u || '').split('#')[0];
   tabs.onChange((t) => { if (readerTab && (t !== readerTab || noHash(t.url) !== noHash(readerUrl))) closeReader(); });
 
+  // ---- new tab page (renderer/newtab.js): over a blank tab, from what's in the app ----
+  const newTabEl = byId('newtab');
+  function newTabButton(cls, children, onClick) {
+    const b = document.createElement('button');
+    b.className = cls;
+    b.append(...children);
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  const textEl = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+  function renderNewTab() {
+    const s = PWNewTab.sections({ bookmarks: bookmarks.list(), groups: savedGroups.list(), closed: tabs.closedList() });
+    byId('nt-tiles').replaceChildren(...s.tiles.map((tile) => newTabButton('nt-tile', [
+      textEl('span', (tile.title || '?').trim().charAt(0).toUpperCase(), 'nt-letter'), textEl('span', tile.title),
+    ], () => navigateAndFocus(tile.url))));
+    byId('nt-groups').replaceChildren(...s.groups.map((g) => {
+      const dot = textEl('span', '', 'nt-dot');
+      dot.style.background = G.colorHex(g.color);
+      return newTabButton('nt-item', [dot, textEl('span', g.name), textEl('small', `${g.count} tab${g.count === 1 ? '' : 's'}`)],
+        () => savedGroups.openSaved(g.id));
+    }));
+    byId('nt-closed').replaceChildren(...s.closed.map((c) => {
+      const parts = [textEl('span', c.label), textEl('small', c.when)];
+      if (c.color) { const dot = textEl('span', '', 'nt-dot'); dot.style.background = G.colorHex(c.color); parts.unshift(dot); }
+      return newTabButton('nt-item', parts, () => { tabs.reopenClosed(c.id); focusPage(); });
+    }));
+    byId('nt-groups-sec').hidden = !s.groups.length;
+    byId('nt-closed-sec').hidden = !s.closed.length;
+    byId('nt-hint').hidden = !!(s.tiles.length || s.groups.length || s.closed.length);
+  }
+  // Shown while the shown tab is blank (a new tab), until it starts loading a page.
+  function paintNewTab() {
+    const t = tabs.active();
+    const show = !!t && isBlank(t.url) && !t.loading && !t.crashed;
+    if (show && newTabEl.hidden) renderNewTab();
+    newTabEl.hidden = !show;
+  }
+  tabs.onChange(paintNewTab);
+
   // ---- recently closed tabs and groups (memory only; renderer/tabs.js closedList) ----
   const closedBtn = byId('closed-btn');
   const closedPop = byId('closed-pop');

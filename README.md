@@ -168,6 +168,13 @@ and the list of all sites you allowed (**Remove** takes one back). Screen sharin
 for it can't be hidden from capture, and so does a site's request to capture the whole screen or the PC's sound,
 even on a site you allowed. An embedded frame from another site counts as that other site (it asks for itself).
 
+## New tab page
+
+A new tab (Ctrl+T or ＋) shows your quick-open links as tiles, your saved groups and what you closed recently, with
+the cursor already in the address bar. Click a tile to open it in that tab, a group to open it, or a closed item to
+reopen it. It's drawn by the app from what it already has: nothing is loaded from the web. It goes away as soon as
+the tab starts loading a page.
+
 ## Reading view
 
 **📖** (left of the address bar) shows the page's article as clean text, without ads, pop-ups, menus or sidebars.
