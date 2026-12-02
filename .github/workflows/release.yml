@@ -1,5 +1,6 @@
 # Pushing a version tag (v1.2.3) builds the Windows installer and publishes it as a
 # GitHub Release. Installed apps pick it up from there (electron-updater reads latest.yml).
+# Re-running the workflow for a tag (Actions → Release → Re-run) fixes a half-made release.
 name: Release
 
 on:
@@ -36,7 +37,27 @@ jobs:
       - name: Tests
         run: npm test
 
-      - name: Build and publish the installer
-        run: npx electron-builder --win --publish always
+      # Built without publishing: electron-builder 26 uploads each file in parallel and
+      # each upload tries to create the release, so one of them can be lost while the step
+      # still passes (v1.2.0 got only the .blockmap). The release is made in the next step.
+      - name: Build the installer
+        run: npx electron-builder --win --publish never
+
+      # The installer, its block map (smaller updates) and latest.yml (what installed apps
+      # check for updates) go up together. A release left half-made by an earlier run of
+      # the same tag gets the files replaced.
+      - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          FILES=("dist/Private-Workspace-Setup-$VERSION.exe" "dist/Private-Workspace-Setup-$VERSION.exe.blockmap" "dist/latest.yml")
+          ls -l "${FILES[@]}" # fails here if one is missing
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" "${FILES[@]}" --clobber
+          else
+            gh release create "v$VERSION" "${FILES[@]}" --verify-tag --title "$VERSION" \
+              --notes "Download **Private-Workspace-Setup-$VERSION.exe** below and run it. Installed copies update themselves."
+          fi
+          gh release view "v$VERSION" --json assets --jq '.assets[].name'
