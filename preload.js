@@ -50,7 +50,10 @@ contextBridge.exposeInMainWorld('workspace', {
   onWindowFocus: (fn) => ipcRenderer.on('workspace-focus', (_e, msg) => fn({ focused: Boolean(msg && msg.focused) })),
   onShortcut: (fn) => ipcRenderer.on('workspace-shortcut', (_e, msg) => fn({ action: String(msg && msg.action) })),
   onOpenTab: (fn) => ipcRenderer.on('workspace-open-tab', (_e, msg) =>
-    fn({ url: String(msg && msg.url), background: Boolean(msg && msg.background) })),
+    fn({
+      url: String(msg && msg.url), background: Boolean(msg && msg.background),
+      name: msg && typeof msg.name === 'string' ? msg.name : null, openerId: Number(msg && msg.openerId) || 0,
+    })),
   adblock: {
     onCount: (fn) => ipcRenderer.on('adblock:count', (_e, msg) =>
       fn({ webContentsId: Number(msg && msg.webContentsId), count: Number(msg && msg.count) || 0 })),

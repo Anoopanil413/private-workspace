@@ -331,9 +331,22 @@
   document.getElementById('find-prev').addEventListener('click', () => findStep(false));
   document.getElementById('find-close').addEventListener('click', closeFind);
   // target=_blank / Ctrl+click links from pages arrive here (see lib/window-routing.js).
-  window.workspace.onOpenTab(({ url: u, background }) => {
-    if (/^https?:\/\//i.test(u)) tabs.open(u, { background });
+  // A link with a named target (target="results") opens one tab under that name; the next
+  // link to the same name from the same page loads in that tab, as in Chrome.
+  const namedTabs = new Map(); // "opener id name" -> tab
+  window.workspace.onOpenTab(({ url: u, background, name, openerId }) => {
+    if (!/^https?:\/\//i.test(u)) return;
+    const key = name ? `${openerId} ${name}` : null;
+    const named = key && namedTabs.get(key);
+    if (named && tabs.list().includes(named)) {
+      named.webview.loadURL(u);
+      if (!background) tabs.activate(named.id);
+      return;
+    }
+    const tab = tabs.open(u, { background });
+    if (key) namedTabs.set(key, tab);
   });
+  tabs.onListChange(() => { for (const [k, t] of namedTabs) if (!tabs.list().includes(t)) namedTabs.delete(k); });
   // ---- restore last time's tabs; keep the saved list up to date (renderer/session.js) ----
   let restoring = true;
   let sessionTimer = null;

@@ -32,7 +32,7 @@ const { createUpdater } = require('./lib/updater');
   }
 }
 const notesExport = require('./lib/notes-export');
-const { routeWindowOpen } = require('./lib/window-routing');
+const { routeWindowOpen, tabName } = require('./lib/window-routing');
 const { createAdblock } = require('./lib/adblock');
 const { matchShortcut, shouldStopOnEsc, zoomActionForWheel, createZoomAccumulator } = require('./renderer/shortcuts');
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
@@ -176,7 +176,8 @@ function guardPageWindows(contents) {
       return { action: 'allow', overrideBrowserWindowOptions: popupOptions() };
     }
     if (route === 'tab' && mainWin && !mainWin.isDestroyed()) {
-      mainWin.webContents.send('workspace-open-tab', { url, background: disposition === 'background-tab' });
+      // name + opener: a second link to the same named target reuses that tab (renderer/app.js).
+      mainWin.webContents.send('workspace-open-tab', { url, background: disposition === 'background-tab', name: tabName(frameName), openerId: contents.id });
       return { action: 'deny' };
     }
     if (route === 'tab') return { action: 'allow', overrideBrowserWindowOptions: popupOptions() };
