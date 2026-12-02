@@ -32,7 +32,7 @@ const { createUpdater } = require('./lib/updater');
   }
 }
 const notesExport = require('./lib/notes-export');
-const { backupName, isDue, toPrune, validateBackup } = require('./lib/backup');
+const { machineTag, backupName, isDue, toPrune, isOurTemp, shrank, errorMessage, validateBackup, MAX_ANCHORS } = require('./lib/backup');
 const { routeWindowOpen, tabName } = require('./lib/window-routing');
 const { createAdblock } = require('./lib/adblock');
 const { matchShortcut, shouldStopOnEsc, zoomActionForWheel, createZoomAccumulator } = require('./renderer/shortcuts');
@@ -767,8 +767,9 @@ ipcMain.handle('page:snapshot', async (event, { webContentsId, rect } = {}) => {
 // never returns), hence the time limit.
 ipcMain.handle('page:thumb', async (event, webContentsId) => {
   const page = pipPage(event, webContentsId);
-  if (!page || page.isCrashed() || page.isLoadingMainFrame()) return null;
-  const img = await withinMs(page.capturePage(), 1500, null);
+  if (!page || page.isCrashed() || page.isLoadingMainFrame() || !mainWin.isVisible() || mainWin.isMinimized()) return null;
+  // stayHidden: a page told it's visible could, for example, send chat read receipts.
+  const img = await withinMs(page.capturePage(undefined, { stayHidden: true }), 1500, null);
   if (!img || img.isEmpty()) return null;
   const { width } = img.getSize();
   const small = width > 320 ? img.resize({ width: 320, quality: 'good' }) : img;
@@ -1031,35 +1032,65 @@ async function folderThere(folder) {
   const st = await fs.promises.stat(folder).catch(() => null);
   return !!(st && st.isDirectory());
 }
+const BACKUP_MACHINE = machineTag(require('os').hostname());
+// The result is saved unless the setting changed meanwhile (turned off, another folder).
+async function saveBackupState(folder, fields) {
+  const latest = await backupStore.load();
+  if (latest.folder !== folder) return;
+  await backupStore.save({ ...latest, ...fields });
+}
 function runBackup({ manual = false } = {}) {
   if (backupRunning) return backupRunning;
   backupRunning = (async () => {
     const s = await backupStore.load();
     if (!s.folder || !s.password) return { ok: false, error: 'backups are off' };
+    const { folder } = s;
+    let tmp = null;
     try {
-      if (!(await folderThere(s.folder))) throw new Error(`the folder ${s.folder} is not there (a USB stick or drive unplugged?)`);
-      await notesStore.whenIdle();
-      const { data, warning } = await notesStore.load();
-      // Never back up notes that couldn't be read, or nothing at all: the empty copy
-      // would push good older backups out.
-      if (warning) throw new Error(`your notes could not be read (${warning})`);
-      if (!data.notes.length) return { ok: true, skipped: true, file: null };
-      const bytes = await notesExport.encryptExport(data, s.password);
-      const name = backupName(new Date());
-      const file = path.join(s.folder, name);
-      const tmp = `${file}.tmp-${process.pid}`;
-      await fs.promises.writeFile(tmp, bytes);
-      await fs.promises.rename(tmp, file); // whole file or nothing; replaces today's
-      for (const old of toPrune(await fs.promises.readdir(s.folder))) {
-        await fs.promises.unlink(path.join(s.folder, old)).catch(() => {});
+      if (!(await folderThere(folder))) throw new Error(`the folder ${folder} is not there (a USB stick or drive unplugged?)`);
+      for (const n of await fs.promises.readdir(folder)) { // half-written ones left by an earlier run
+        if (isOurTemp(n, BACKUP_MACHINE)) await fs.promises.unlink(path.join(folder, n)).catch(() => {});
       }
-      await backupStore.save({ ...(await backupStore.load()), lastAt: Date.now(), lastFile: name, lastError: null, errorAt: 0 });
-      return { ok: true, file: name, count: data.notes.length };
+      await notesStore.whenIdle();
+      // Never an unreadable file (read() throws, and never moves it aside), and never an
+      // empty list, which would push good older backups out.
+      const data = await notesStore.read();
+      if (!data.notes.length) {
+        await saveBackupState(folder, { lastError: null, errorAt: 0 });
+        return { ok: true, skipped: true, file: null };
+      }
+      const count = data.notes.length;
+      const now = new Date();
+      // Far fewer notes than last time (lost or mass-deleted): the last backup before
+      // that is kept for good, and today's isn't replaced.
+      const dropped = shrank(s.lastCount, count);
+      const anchors = [...s.anchors];
+      let name = backupName(now, BACKUP_MACHINE);
+      if (dropped) {
+        if (s.lastFile && !anchors.includes(s.lastFile)) anchors.push(s.lastFile);
+        if (await fs.promises.stat(path.join(folder, name)).then(() => true, () => false)) name = backupName(now, BACKUP_MACHINE, { withTime: true });
+      }
+      const bytes = await notesExport.encryptExport(data, s.password);
+      const file = path.join(folder, name);
+      tmp = `${file}.tmp-${process.pid}`;
+      await fs.promises.writeFile(tmp, bytes);
+      await fs.promises.rename(tmp, file); // whole file or nothing
+      tmp = null;
+      const keptAnchors = anchors.slice(-MAX_ANCHORS);
+      const prune = toPrune(await fs.promises.readdir(folder), { machine: BACKUP_MACHINE, now: now.getTime(), protect: [name, ...keptAnchors] });
+      for (const old of prune) await fs.promises.unlink(path.join(folder, old)).catch(() => {});
+      await saveBackupState(folder, { lastAt: Date.now(), lastFile: name, lastError: null, errorAt: 0, lastCount: count, anchors: keptAnchors });
+      if (dropped) {
+        notifyHost(`Your notes went from ${s.lastCount} to ${count} since the last backup, so that backup (${s.lastFile}) is kept for good: `
+          + 'the daily backups will not remove it. If notes were lost, bring them back with Import… and the backup password.', { sticky: true });
+      }
+      return { ok: true, file: name, count };
     } catch (err) {
-      const error = String(err.message || err).replace(/[.\s]+$/, '');
+      if (tmp) await fs.promises.unlink(tmp).catch(() => {});
+      const error = errorMessage(err);
       const latest = await backupStore.load();
-      const tell = !manual && (error !== latest.lastError || Date.now() - latest.errorAt > DAY_MS);
-      await backupStore.save({ ...latest, lastError: error, errorAt: tell ? Date.now() : latest.errorAt }).catch(() => {});
+      const tell = !manual && latest.folder === folder && (error !== latest.lastError || Date.now() - latest.errorAt > DAY_MS);
+      await saveBackupState(folder, { lastError: error, errorAt: tell ? Date.now() : latest.errorAt }).catch(() => {});
       if (tell) notifyHost(`The automatic backup of your notes failed: ${error}. It is tried again every hour.`, { sticky: true });
       return { ok: false, error };
     }
@@ -1099,6 +1130,7 @@ ipcMain.handle('backup:set', async (event, { folder, password } = {}) => {
   if (typeof folder !== 'string' || (folder !== pickedBackupFolder && folder !== s.folder)) return { ok: false, error: 'Choose the folder again.' };
   if (!(await folderThere(folder))) return { ok: false, error: `The folder ${folder} is not there.` };
   const pass = typeof password === 'string' && password ? password : s.password;
+  if (backupRunning) await backupRunning.catch(() => {}); // a daily backup with the old setting finishes first
   if (!pass || pass.length < notesExport.MIN_PASSWORD) return { ok: false, error: `Choose a password of at least ${notesExport.MIN_PASSWORD} characters.` };
   try {
     await backupStore.save({ ...s, folder, password: pass, lastError: null, errorAt: 0 });
@@ -1308,7 +1340,7 @@ app.on('will-quit', () => globalShortcut.unregisterAll());
 // Pending notes, session and dark-mode saves, waiting at most 5 s (a stuck disk).
 const SAVE_WAIT_MS = 5000;
 function waitForSaves() {
-  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle(), permStore?.whenIdle(), cornerStore.whenIdle(), backupStore.whenIdle()]);
+  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle(), permStore?.whenIdle(), cornerStore.whenIdle(), backupStore.whenIdle(), backupRunning]);
   return Promise.race([saves, new Promise((r) => setTimeout(r, SAVE_WAIT_MS))]);
 }
 

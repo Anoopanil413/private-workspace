@@ -184,14 +184,18 @@ line says which engine will search. Addresses open as before.
 ## Automatic backups of your notes
 
 **Backups…** on the Notes screen: choose a folder (a USB stick, OneDrive, another drive) and a password. Every day
-the app writes `notes-YYYY-MM-DD.pwnotes` there, encrypted with that password exactly like Export, and keeps the
-newest 7. Restore one with **Import…** and the password, on any PC. **Back up now** makes one at once.
+the app writes `pw-backup-<PC name>-YYYY-MM-DD.pwnotes` there, encrypted with that password exactly like Export,
+and keeps this PC's newest 7. Restore one with **Import…** and the password, on any PC. **Back up now** makes one at
+once.
 
 - The password is kept encrypted for this Windows account (`backup.enc`) so the daily copies need no typing; it's
   never shown again. Leave the fields empty to keep it.
-- Only files named exactly like that are ever removed; anything else in the folder is left alone. A backup is written
-  to a temporary file first, so a half-written one never replaces a good one.
-- Notes that couldn't be read, or no notes at all, are not backed up (so good older copies aren't pushed out).
+- Only this PC's backups are ever removed: Export files (`notes-….pwnotes`), another PC's backups in a shared folder
+  and anything else are left alone. A backup is written to a temporary file first, so a half-written one never
+  replaces a good one (leftovers are cleaned up next time).
+- Notes that couldn't be read, or no notes at all, are not backed up. If the number of notes drops sharply (lost or
+  mass-deleted notes: half or fewer of at least 4), the last backup before the drop is kept for good, the daily
+  backups never remove it, and a notice says so.
 - If the folder is gone (stick unplugged) or a backup fails, a notice says so, at most once a day for the same
   problem, and it's tried again every hour.
 

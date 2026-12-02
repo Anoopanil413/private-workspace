@@ -891,16 +891,25 @@
   // (just before another tab is picked). Kept here in memory only.
   const stripEl = byId('browser-tabs');
   const peekEl = byId('tab-peek');
-  const thumbs = new Map(); // tab -> data: URL
+  // Only while the page is really on screen (not the Notes screen, a minimized or hidden
+  // window), one capture at a time, and at most every 5 s per tab unless the mouse just
+  // came onto the tab bar.
+  const thumbs = new Map(); // tab -> { pic: data: URL, url: the address it shows, at }
   let thumbTimer = null;
-  async function takeThumb() {
+  let thumbBusy = false;
+  async function takeThumb({ now = false } = {}) {
     const t = tabs.active();
+    if (thumbBusy || !browserShown() || document.hidden) return;
     if (!t || isBlank(t.url) || t.loading || t.crashed || t.pending) return;
+    const had = thumbs.get(t);
+    if (!now && had && had.url === t.url && Date.now() - had.at < 5000) return;
     let id;
     try { id = t.webview.getWebContentsId(); } catch { return; }
+    const url = t.url;
     let pic = null;
-    try { pic = await window.workspace.thumb(id); } catch {}
-    if (pic && tabs.list().includes(t)) thumbs.set(t, pic);
+    thumbBusy = true;
+    try { pic = await window.workspace.thumb(id); } catch {} finally { thumbBusy = false; }
+    if (pic && tabs.list().includes(t) && t.url === url) thumbs.set(t, { pic, url, at: Date.now() });
   }
   tabs.onChange(() => { clearTimeout(thumbTimer); thumbTimer = setTimeout(takeThumb, 1000); });
   tabs.onListChange(() => { for (const t of thumbs.keys()) if (!tabs.list().includes(t)) thumbs.delete(t); });
@@ -911,7 +920,11 @@
   function hidePeek() { clearTimeout(peekTimer); peekTimer = null; peekEl.hidden = true; peekTab = null; }
   function showPeek(t) {
     if (!tabs.list().includes(t)) return;
-    const card = PWTabPeek.peekCard(t, { active: t === tabs.active(), thumb: thumbs.get(t) });
+    // Never over an open menu, list or dialog.
+    if (document.querySelector('.ab-pop:not([hidden]), .engine-pop:not([hidden]), .corner-pop:not([hidden]), #ctx-menu:not([hidden]), #suggest:not([hidden]), dialog[open]')) return;
+    // A picture of the page the tab showed then, not of where it has gone since.
+    const shot = thumbs.get(t);
+    const card = PWTabPeek.peekCard(t, { active: t === tabs.active(), thumb: shot && shot.url === t.url ? shot.pic : null });
     byId('peek-title').textContent = card.title;
     byId('peek-address').textContent = card.address;
     byId('peek-address').hidden = !card.address;
@@ -927,7 +940,7 @@
     peekEl.style.top = `${pos.top}px`;
     peekTab = t;
   }
-  stripEl.addEventListener('mouseenter', takeThumb);
+  stripEl.addEventListener('mouseenter', () => takeThumb({ now: true }));
   stripEl.addEventListener('mouseover', (e) => {
     const el = e.target.closest && e.target.closest('.btab');
     const t = el && tabs.list().find((x) => x.el === el);

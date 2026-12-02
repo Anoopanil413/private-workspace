@@ -38,6 +38,8 @@
   .corner-pop .cl-row[aria-checked="true"] { color: var(--accent); }
   .corner-pop .ab-sub { color: var(--muted); font-size: 12px; margin-top: 6px; }
   /* Blur when away: everything but the status strip, web pages included. */
+  /* A modal dialog sits in the top layer, outside the blurred elements: blur it too. */
+  body.privacy-blur dialog[open] { filter: blur(14px); pointer-events: none; user-select: none; }
   body.privacy-blur > *:not(.status):not(script) { filter: blur(14px); pointer-events: none; user-select: none; }
   body.privacy-blur::after { content: "Hidden while you're in another app"; position: fixed; left: 50%; top: 50%;
     transform: translate(-50%, -50%); background: var(--bar); color: var(--text); border: 1px solid var(--line);

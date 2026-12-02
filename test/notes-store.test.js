@@ -128,3 +128,15 @@ test('validateNotes keeps format "html" and drops other format values', () => {
     { id: 'b', body: 'y', updated: 1 },
   ]);
 });
+
+test('read: the saved notes without touching the file; an unreadable file throws and stays where it is', async () => {
+  const file = tempFile();
+  const store = createNotesStore({ file, cipher: fakeCipher() });
+  await assert.rejects(store.read(), /no notes saved yet/); // nothing saved yet
+  await store.save(sample());
+  assert.deepEqual(await store.read(), sample());
+  fs.writeFileSync(file, 'garbage');
+  await assert.rejects(store.read(), /could not be read/);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'garbage'); // not moved aside
+  await assert.rejects(createNotesStore({ file, cipher: fakeCipher({ available: false }) }).read(), /Encryption is unavailable/);
+});
