@@ -1107,8 +1107,8 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<!-- ===================== NEW IDEAS (2026-12-03, round 3) ===================== -->
-<article class="card" data-cat="browser" data-new data-rec data-id="tab-search" data-name="Search open tabs">
+<!-- ===================== IDEAS (2026-12-03, round 3) ===================== -->
+<article class="card" data-cat="browser" data-rec data-id="tab-search" data-name="Search open tabs">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
   <h3>Search your open tabs (Ctrl+Shift+A)</h3>
   <p>With many tabs and groups open, finding one by its tiny icon is slow. Press Ctrl+Shift+A, type a few letters of its title or address, press Enter and you're on it, even if it sits in a collapsed group. Recently closed tabs show at the bottom of the list.</p>
@@ -1125,7 +1125,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="notes" data-new data-rec data-id="checklists" data-name="Checklists in notes">
+<article class="card" data-cat="notes" data-rec data-id="checklists" data-name="Checklists in notes">
   <div class="meta"><span class="tag notes">Notes</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
   <h3>Checklists in notes</h3>
   <p>Turn lines into tick boxes (☑ button or type <code>[] </code> at the start of a line). Tick them off as you go; ticked items are struck through and can move to the bottom. The notes list shows how many are left, like "3 of 7 done".</p>
@@ -1144,7 +1144,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="privacy" data-new data-rec data-id="silent-mode" data-name="Silent mode (mute everything)">
+<article class="card" data-cat="privacy" data-rec data-id="silent-mode" data-name="Silent mode (mute everything)">
   <div class="meta"><span class="tag privacy">Privacy</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
   <h3>Silent mode: mute every tab at once</h3>
   <p>One click (🔇 in the toolbar) mutes every tab, and new tabs open muted too, until you turn it off. So a video or chat sound can't give you away during a call. The panic key can switch it on as well.</p>
@@ -1157,7 +1157,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="browser" data-new data-id="split-view" data-name="Two pages side by side">
+<article class="card" data-cat="browser" data-id="split-view" data-name="Two pages side by side">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">M</span></div>
   <h3>Two pages side by side</h3>
   <p>Right-click a tab → "Open beside": two pages share the window, with a bar in the middle to drag. Handy for copying from one site into a form on another. Each side keeps its own address bar and back button.</p>
@@ -1174,7 +1174,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="notes" data-new data-id="note-history" data-name="Note history">
+<article class="card" data-cat="notes" data-id="note-history" data-name="Note history">
   <div class="meta"><span class="tag notes">Notes</span><span class="effort">M</span></div>
   <h3>Note history: go back to an earlier version</h3>
   <p>Deleted a paragraph yesterday, or pasted over the wrong note? Each note keeps its last versions (encrypted, like the note), and "History" lets you look at one and bring it back. Old versions are thinned out over time so the file stays small.</p>
@@ -1185,6 +1185,84 @@ a91ff0c3d7e25b68…
         <div style="padding:10px;font-size:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start"><div class="w-page" style="width:100%;padding:0;min-height:0;background:none"><div class="ln m"></div><div class="ln s"></div></div><span class="btn" style="background:var(--accent-dim)">Bring back this version</span></div>
       </div>
     </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<!-- ===================== NEW IDEAS (2026-12-02, round 4) ===================== -->
+<article class="card" data-cat="privacy" data-new data-rec data-id="clean-links" data-name="Clean links (no trackers)">
+  <div class="meta"><span class="tag privacy">Privacy</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
+  <h3>Clean links: tracking tags removed</h3>
+  <p>Links often carry tags that tell sites where you came from (<code>utm_source</code>, <code>fbclid</code>, <code>gclid</code>…). They're stripped when you open a link and when you copy a page's address, so what you paste into a chat is short and doesn't give you away. The shield shows how many were removed.</p>
+  <div class="visual ba">
+    <figure><figcaption>Before</figcaption>
+      <div class="win"><div style="padding:8px;font-size:11px;word-break:break-all;color:var(--muted)">shop.example.com/item/42?utm_source=newsletter&amp;utm_campaign=dec&amp;fbclid=IwAR3x9…</div></div>
+    </figure>
+    <figure class="after"><figcaption>Copied / opened</figcaption>
+      <div class="win"><div style="padding:8px;font-size:11px">shop.example.com/item/42</div></div>
+    </figure>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="notes" data-new data-rec data-id="site-notes" data-name="Sticky notes on sites">
+  <div class="meta"><span class="tag notes">Notes</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
+  <h3>Sticky notes on a site</h3>
+  <p>Pin a short note to a site ("ref number 88213", "use the work login here"). It pops up in a corner every time you open that site, and folds away with one click. Kept encrypted with your other notes, never on the site.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-nav"><span class="w-url">portal.bank.example</span><span class="btn">📌 1</span></div>
+      <div class="w-page" style="position:relative;min-height:90px"><div class="ln m"></div><div class="ln s"></div><div class="ln m"></div>
+        <div style="position:absolute;right:10px;top:10px;width:150px;padding:8px;border-radius:6px;background:#fde68a;color:#422006;font-size:11px;box-shadow:0 4px 10px rgba(0,0,0,.25)"><b>📌 Note for this site</b><br>Card ends 4471 · call 0800 123 456</div>
+      </div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="privacy" data-new data-rec data-id="hot-corner" data-name="Hide with a mouse corner">
+  <div class="meta"><span class="tag privacy">Privacy</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
+  <h3>Hide with the mouse: flick to a corner</h3>
+  <p>The panic key needs both hands on the keyboard. Throw the mouse into a screen corner you choose (say bottom-left) and everything hides, just like the panic key. The same key brings it back. Off until you turn it on in settings.</p>
+  <div class="visual">
+    <div class="win" style="position:relative;min-height:110px">
+      <div class="w-page" style="min-height:110px;background:var(--bg)"></div>
+      <div style="position:absolute;left:0;bottom:0;width:34px;height:34px;border-radius:0 34px 0 0;background:rgba(52,211,153,.35)"></div>
+      <div style="position:absolute;left:44px;bottom:38px;font-size:18px">↙ 🖱</div>
+      <div style="position:absolute;right:12px;top:12px;font-size:11px;color:var(--muted)">corner reached → hidden</div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="browser" data-new data-id="temp-tabs" data-name="Disappearing tabs">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span></div>
+  <h3>Disappearing tabs</h3>
+  <p>Mark a tab as temporary (right-click → "Close in 15 min"). It shows a small timer, closes itself when time is up, and is left out of restored tabs and the recently closed list. Good for a quick look you don't want lying around.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-tabs"><span class="w-tab">Inbox</span><span class="w-tab active">⏱ 14:32 · Flat listing</span><span class="w-tab plus">＋</span></div>
+      <div class="w-page"><div class="ln m"></div><div class="ln s"></div></div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="privacy" data-new data-id="decoy-screen" data-name="Decoy screen">
+  <div class="meta"><span class="tag privacy">Privacy</span><span class="effort">M</span></div>
+  <h3>Decoy screen instead of vanishing</h3>
+  <p>A window that suddenly disappears can look suspicious. As an option, the panic key swaps the workspace for a dull decoy in the same place (a spreadsheet-like table or a plain document), and the same key swaps it back. Nothing from your tabs or notes is on it.</p>
+  <div class="visual ba">
+    <figure><figcaption>Your workspace</figcaption>
+      <div class="win"><div class="w-tabs"><span class="w-tab active">Job hunt</span><span class="w-tab">Notes</span></div><div class="w-page"><div class="ln m"></div><div class="ln s"></div></div></div>
+    </figure>
+    <figure class="after"><figcaption>After the panic key</figcaption>
+      <div class="win"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#3f3f4a;font-size:10px">
+        <span style="background:var(--bg);padding:3px">Q3</span><span style="background:var(--bg);padding:3px">Units</span><span style="background:var(--bg);padding:3px">Cost</span><span style="background:var(--bg);padding:3px">Total</span>
+        <span style="background:var(--bg);padding:3px">North</span><span style="background:var(--bg);padding:3px">412</span><span style="background:var(--bg);padding:3px">8.20</span><span style="background:var(--bg);padding:3px">3,378</span>
+        <span style="background:var(--bg);padding:3px">South</span><span style="background:var(--bg);padding:3px">296</span><span style="background:var(--bg);padding:3px">8.20</span><span style="background:var(--bg);padding:3px">2,427</span>
+      </div></div>
+    </figure>
   </div>
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
