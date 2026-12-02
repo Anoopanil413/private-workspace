@@ -18,9 +18,10 @@
   const MAX_CLOSED = 25;
 
   // What the address bar opens: a URL as typed, a host (with optional :port and path),
-  // or a DuckDuckGo search. Local addresses (localhost, IPv4) use http, like browsers.
+  // or a search. Local addresses (localhost, IPv4) use http, like browsers.
   const SEARCH = 'https://duckduckgo.com/?q=';
-  function addressToUrl(input) {
+  // The address typed, as a URL, or null when it isn't one (then it's a search).
+  function addressUrl(input) {
     const s = String(input).trim();
     if (!s) return null;
     if (/^https?:\/\//i.test(s)) return s;
@@ -31,7 +32,13 @@
       if (local) return `http://${s}`;
       if (host.includes('.')) return `https://${s}`;
     }
-    return SEARCH + encodeURIComponent(s);
+    return null;
+  }
+  // search: the chosen engine's search address (renderer/search-engines.js).
+  function addressToUrl(input, search = SEARCH) {
+    const s = String(input).trim();
+    if (!s) return null;
+    return addressUrl(s) || search + encodeURIComponent(s);
   }
 
   // Next/previous tab, wrapping around at the ends.
@@ -664,5 +671,5 @@
   // left behind empty.
   const opensInNewTab = (tab) => !tab || !!(tab.url && tab.url !== NEW_TAB_URL);
 
-  return { createTabs, opensInNewTab, nextActiveAfterClose, tabLabel, cycleIndex, indexForNumber, addressToUrl, NEW_TAB_URL };
+  return { createTabs, opensInNewTab, nextActiveAfterClose, tabLabel, cycleIndex, indexForNumber, addressUrl, addressToUrl, NEW_TAB_URL };
 });

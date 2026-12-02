@@ -94,6 +94,16 @@
   .crash[hidden] { display: none; }
   .crash span { color: var(--muted); }
   .nav button:disabled { opacity: .35; cursor: default; }
+  /* search engine (renderer/search-engines.js) */
+  .engine-wrap { position: relative; display: flex; }
+  .engine-btn { font-size: 12px; white-space: nowrap; color: var(--muted); }
+  .engine-pop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; width: 250px; display: flex; flex-direction: column;
+                gap: 2px; padding: 10px; background: var(--bar); border: 1px solid var(--line); border-radius: 10px;
+                box-shadow: 0 10px 30px rgba(0,0,0,.4); font-size: 13px; }
+  .engine-pop[hidden] { display: none; }
+  .engine-pop b { margin-bottom: 4px; }
+  .engine-pop .cl-row[aria-checked="true"] { color: var(--accent); }
+  .engine-pop .ab-sub { color: var(--muted); font-size: 12px; margin-top: 6px; }
   /* a page's video in fullscreen: only the page, filling the window */
   body.page-fullscreen .webviews webview.active, .webviews webview:fullscreen {
     position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483000; }
@@ -400,6 +410,10 @@
       <button id="snap-btn" title="Snapshot of the page into a note (Ctrl+Shift+S)">📸</button>
       <button id="cam-btn" title="Camera and microphone for this site" aria-haspopup="true" aria-expanded="false" hidden>🎥</button>
       <div id="cam-pop" class="ab-pop cam-pop" role="dialog" aria-label="Camera and microphone" hidden></div>
+      <span class="engine-wrap">
+        <button id="engine-btn" class="engine-btn"></button>
+        <div id="engine-pop" class="engine-pop" role="menu" aria-label="Search engine" hidden></div>
+      </span>
       <input id="url" placeholder="Search or enter address" spellcheck="false" autocomplete="off" aria-autocomplete="list" aria-controls="suggest">
       <div id="suggest" class="suggest" role="listbox" aria-label="Suggestions" hidden></div>
       <button id="ab-badge" class="ab-badge" aria-haspopup="true" aria-expanded="false">🛡 <span id="ab-count">0</span></button>
@@ -545,6 +559,7 @@
 <script src="renderer/session.js"></script>
 <script src="renderer/groups-ui.js"></script>
 <script src="renderer/tabs.js"></script>
+<script src="renderer/search-engines.js"></script>
 <script src="renderer/suggest.js"></script>
 <script src="renderer/bookmarks.js"></script>
 <script src="renderer/adblock-ui.js"></script>

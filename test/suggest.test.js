@@ -64,3 +64,13 @@ test('pickOnEnter: what was typed, unless a suggestion was chosen with the arrow
   assert.equal(typed.url, 'https://example.org');
   assert.equal(pickOnEnter([], -1, '  '), null);
 });
+
+test('suggest and pickOnEnter: the search line names the engine that will search', () => {
+  const last = (items) => items[items.length - 1];
+  assert.equal(last(suggest('visa photo', { engine: 'google' })).label, 'Search Google for "visa photo"');
+  assert.equal(last(suggest('visa photo', { engine: 'google' })).url, 'https://www.google.com/search?q=visa%20photo');
+  assert.equal(last(suggest('b weather', { engine: 'google' })).label, 'Search Bing for "weather"');
+  assert.equal(last(suggest('visa photo')).label, 'Search DuckDuckGo for "visa photo"');
+  assert.equal(pickOnEnter([], -1, 'g cats', 'duckduckgo').url, 'https://www.google.com/search?q=cats');
+  assert.equal(pickOnEnter([], -1, 'example.org', 'google').label, 'Go to example.org');
+});

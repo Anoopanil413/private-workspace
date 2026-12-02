@@ -58,7 +58,21 @@
     onGroupMenu: (group, x, y) => showGroupMenu(group, x, y),
   });
   const isBlank = (u) => !u || u === PWTabs.NEW_TAB_URL;
-  const toUrl = PWTabs.addressToUrl;
+  // ---- search engine (renderer/search-engines.js): kept in localStorage, like the blur setting ----
+  const ENGINE_KEY = 'search-engine';
+  let savedEngine = null;
+  try { savedEngine = localStorage.getItem(ENGINE_KEY); } catch {}
+  const engineMenu = PWSearch.createEngineMenu({
+    button: document.getElementById('engine-btn'),
+    pop: document.getElementById('engine-pop'),
+    engineId: savedEngine,
+    onChoose: (id) => {
+      try { localStorage.setItem(ENGINE_KEY, id); } catch {}
+      showNotice(`Searches now use ${PWSearch.engineById(id).name}.`);
+    },
+  });
+  const engineId = () => engineMenu.engineId();
+  const toUrl = (s) => { const r = PWSearch.resolve(s, engineId()); return r ? r.url : null; };
   // Opens in the active tab (or a new one when there is none).
   const navigate = (s) => {
     const u = toUrl(s);
@@ -379,7 +393,7 @@
       const n = saved.tabs.length;
       showNotice(`Restored ${n} tab${n === 1 ? '' : 's'} from last time.`);
     } else {
-      tabs.open(HOME);
+      tabs.open(PWSearch.engineById(engineId()).home);
     }
     restoring = false;
   })();
@@ -634,6 +648,7 @@
       bookmarks: bookmarks.list(),
       groups: savedGroups.list(),
       activeId: a && a.id,
+      engine: engineId(),
     };
   }
   function runSuggestion(item) {
@@ -647,7 +662,7 @@
   // list first; the address bar's own Esc (restore the address) comes after.
   function suggestKey(e) {
     if (e.key === 'Enter') {
-      const item = PWSuggest.pickOnEnter(suggestions, chosen, url.value);
+      const item = PWSuggest.pickOnEnter(suggestions, chosen, url.value, engineId());
       if (!item) return false;
       e.preventDefault();
       runSuggestion(item);
