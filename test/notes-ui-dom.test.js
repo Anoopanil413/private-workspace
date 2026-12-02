@@ -79,3 +79,29 @@ test('when the save fails, an append is taken back (it doesn\'t linger unsaved)'
   assert.equal((await ui.append('n2', '<blockquote>second</blockquote>')).ok, true);
   assert.equal(saves.at(-1).notes.find((n) => n.id === 'n2').body, '<div>two</div><blockquote>second</blockquote>');
 });
+
+test('quick notes collect in one "Quick notes" note; a full one starts a new one', async () => {
+  global.PWQuickNote = require('../renderer/quicknote');
+  try {
+    const saves = [];
+    const notes = [{ id: 'n1', body: '<div>Shopping</div>', updated: 5, format: 'html' }];
+    const store = { load: async () => ({ data: { version: 1, notes } }), save: async (d) => { saves.push(d); return { ok: true }; } };
+    const { ui } = setup(store);
+    const a = await ui.appendQuick('first');
+    assert.equal(a.ok, true);
+    assert.equal(a.title, 'Quick notes');
+    const b = await ui.appendQuick('second');
+    assert.equal(b.id, a.id, 'same note');
+    const quick = saves.at(-1).notes.find((n) => n.id === a.id).body;
+    assert.match(quick, /first[\s\S]*second/);
+    assert.equal(saves.at(-1).notes.filter((n) => /Quick notes/.test(n.body)).length, 1);
+    // nearly full: the next one goes into a new "Quick notes"
+    const big = saves.at(-1).notes.find((n) => n.id === a.id);
+    big.body += 'x'.repeat(14_999_990 - big.body.length);
+    const c = await ui.appendQuick('third');
+    assert.notEqual(c.id, a.id);
+    assert.equal(c.title, 'Quick notes');
+  } finally {
+    delete global.PWQuickNote;
+  }
+});

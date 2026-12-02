@@ -115,6 +115,10 @@ function hideStrayWindows(keepHandles = []) {
   }, 0);
   return strays.length;
 }
+// A window opened on purpose while the panic key is active (the quick note) stays shown.
+function keepShown(buf) {
+  if (holding) holding.add(handleOf(buf));
+}
 function showStrayWindows() {
   holding = null;
   if (!state.running) return;
@@ -128,4 +132,4 @@ function ignoreWindow(win) {
   ignored.add(handleOf(buf));
 }
 
-module.exports = { start, setEnabled, ignoreWindow, hideStrayWindows, showStrayWindows, status: () => ({ ...state }) };
+module.exports = { start, setEnabled, ignoreWindow, hideStrayWindows, showStrayWindows, keepShown, status: () => ({ ...state }) };

@@ -91,6 +91,8 @@ The usual browser keys work, also while you're typing inside a web page:
 | Ctrl+= / Ctrl+- / Ctrl+0, Ctrl + mouse wheel | Zoom in / out / reset (remembered per site, also after a restart; stored encrypted in `zoom-sites.enc`) |
 | Ctrl+D | Add the page to quick open (its links open in a new tab, or in the tab you're on if that one is blank) |
 | Ctrl+Shift+N | Notes beside the page (open / close) |
+| Ctrl+Shift+S | Snapshot of the page (or a dragged part) into a note |
+| Ctrl+Shift+Space | Quick note, from any app |
 
 The address bar opens sites (`example.com`), local addresses (`localhost:3000`, `192.168.1.10`) and searches
 DuckDuckGo for anything else. While you type it suggests your open tabs ("Switch to tab"), quick-open links and saved
@@ -168,6 +170,13 @@ and the list of all sites you allowed (**Remove** takes one back). Screen sharin
 for it can't be hidden from capture, and so does a site's request to capture the whole screen or the PC's sound,
 even on a site you allowed. An embedded frame from another site counts as that other site (it asks for itself).
 
+## New tab page
+
+A new tab (Ctrl+T or ＋) shows your quick-open links as tiles, your saved groups and what you closed recently, with
+the cursor already in the address bar. Click a tile to open it in that tab, a group to open it, or a closed item to
+reopen it. It's drawn by the app from what it already has: nothing is loaded from the web. It goes away as soon as
+the tab starts loading a page.
+
 ## Reading view
 
 **📖** (left of the address bar) shows the page's article as clean text, without ads, pop-ups, menus or sidebars.
@@ -220,6 +229,20 @@ Notes are rich text: formatting shows as you type. Use the toolbar above the not
 
 Pasting from web pages, Word or Google Docs keeps bold, italic, underline, strikethrough, lists and headings;
 fonts, colours, links and scripts are removed.
+
+**Quick note from any app:** press **Ctrl+Shift+Space** anywhere (even while the panic key has the workspace
+hidden). A small note box opens on top, protected from screen capture and not in the taskbar: type, **Enter** saves
+it with the time into a note called "Quick notes" (a new one is started when it's full), **Shift+Enter** adds a
+line, **Esc** cancels. If saving fails, the box stays open with your text and says why. Click away and the box
+stops floating over other apps (the key brings it back). Opened while the workspace is hidden by the panic key, the
+next panic press hides the box too and keeps everything hidden; the press after that brings it all back. If another
+app already uses that key, a notice says so.
+
+**Page snapshot:** **📸** (left of the address bar) or **Ctrl+Shift+S** (also from inside a page): drag over part of
+the page, or click to snap all of it (Esc cancels). The picture goes into the note open beside the page (or a new
+note) with the page's name and address under it, at the size it was on screen. It's a picture of the page itself,
+taken by the app, never a screenshot file. Not while the page is still loading, in reading view or in full screen
+(a notice says so).
 
 **Images:** paste or drop a picture or screenshot into a note, or right-click an image on a page → **Add image to
 note**. Images are shrunk (longest side 1600 px, WebP; at most 3 MB each) and stored inside the note, so they're
@@ -285,11 +308,12 @@ file picker, which is also hidden.
 | Bright pages lighting up the room | **Dark mode for websites** (🌙 button next to the address bar), per site: *Normal (as Windows)*, *Site's dark theme* (asks the site for its own dark design), or *Force dark* (darkens any page). "Use for all sites" sets the default. Choices are stored encrypted | Unit-tested (`dark-mode`); brightness measured on real pages |
 | People looking at your screen | **Blur when away** (on by default, ◐ button in the top bar): while another app is in front, everything in the workspace, web pages included, is blurred, and it clears when you click back in | Unit-tested (`blur`); blur measured on a real capture |
 | Your open tabs | Saved encrypted (Windows DPAPI) in `session.enc` and reopened on the next start. Only the tab you were on loads straight away; the others load when you click them | Unit-tested (`secure-store`, `session`) |
-| Links that open a new tab (`target=_blank`, Ctrl+click) | Open as a tab inside the workspace. `window.open()` with a size (sign-in pop-ups) still gets a protected pop-up window, so logins keep working | Unit-tested (`routeWindowOpen`) |
+| Links that open a new tab (`target=_blank`, a named target like `target="results"`, Ctrl+click or middle-click) | Open as a tab inside the workspace, as in Chrome; a plain click stays in the same tab. A second link to the same named target from the same page loads in that tab again. `window.open()` with a size (sign-in pop-ups) still gets a protected pop-up window, so logins keep working | Unit-tested (`routeWindowOpen`); smoke test of each kind of link |
 | Ads and trackers | Requests to known ad/tracking servers are blocked (Ghostery's prebuilt EasyList + EasyPrivacy lists, downloaded on first launch and refreshed weekly). The 🛡 badge shows the count; switch it off per site | Unit-tested (`adblock`) |
 | Window titles in the taskbar and Alt+Tab | Every window, including pages' pop-ups, keeps the title "Private Workspace" | Unit-tested (`lockTitle`) |
 | Picture-in-picture video | The small floating video window is created by this process, so `native-guard.js` protects it like the other windows. Picture-in-picture is only offered while that protection runs. The panic key hides it (natively, so a hung page or a video inside a frame can't keep it on screen) and brings it back with the rest | Windows reports it protected; hidden by the panic key (smoke test) |
 | Someone walks up / you need it gone now | Panic key **Ctrl+Shift+H** hides every window (also from the taskbar and Alt+Tab), from any app; press again to restore. Launching the app again also brings it back (only one copy ever runs, so two copies can't overwrite each other's notes) | Unit-tested (`createPanic`) |
+| Hands not on the keyboard | **Hide corner** (◰ in the top bar, off by default): pick a screen corner, and moving the mouse into it hides everything like the panic key, from any app. The mouse has to rest there for 0.3 s with no button held (passing through, or dragging a window into the corner, doesn't count), and only a corner the mouse stops at counts (not one where another display carries on; worked out in real screen pixels, so displays with different scaling are right). Windows uses every corner for something (Start, Show desktop, the close button of full-size windows), and the menu says which, because resting there before a click hides the workspace first. It only hides; **Ctrl+Shift+H** brings everything back. It pauses while the screen is locked or the PC sleeps, and can't be turned on while another app holds Ctrl+Shift+H (nothing could bring the workspace back). The choice is saved encrypted in `hot-corner.enc` | Unit-tested (`lib/hot-corner.js`); smoke test moving the real cursor |
 
 ## Limits
 

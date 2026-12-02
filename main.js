@@ -1,13 +1,15 @@
 // Private Workspace — windows whose contents are excluded from screen capture.
 // setContentProtection(true) calls SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE),
 // so screenshots, screen-share and tracker captures do not see these windows.
-const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, safeStorage, session, webContents } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, webContents } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const nativeGuard = require('./native-guard');
 const { lockTitle, popupOptions: privatePopupOptions } = require('./lib/window-privacy');
 const { createPanic } = require('./lib/panic');
+const { cornerAt, createCornerTrigger, validateCorner } = require('./lib/hot-corner');
+const cursor = require('./lib/cursor');
 const { createNotesStore } = require('./lib/notes-store');
 const { createSecureStore } = require('./lib/secure-store');
 const { validateSession, emptySession } = require('./renderer/session');
@@ -30,7 +32,7 @@ const { createUpdater } = require('./lib/updater');
   }
 }
 const notesExport = require('./lib/notes-export');
-const { routeWindowOpen } = require('./lib/window-routing');
+const { routeWindowOpen, tabName } = require('./lib/window-routing');
 const { createAdblock } = require('./lib/adblock');
 const { matchShortcut, shouldStopOnEsc, zoomActionForWheel, createZoomAccumulator } = require('./renderer/shortcuts');
 const { validateSaved, emptySaved } = require('./renderer/tab-groups');
@@ -42,6 +44,7 @@ const { faviconOk, faviconCandidates, FAVICON_MAX } = require('./renderer/tab-me
 // Global shortcut that hides (and restores) every window of the app, even when
 // another app has focus.
 const PANIC_ACCELERATOR = 'CommandOrControl+Shift+H';
+const QUICK_NOTE_ACCELERATOR = 'CommandOrControl+Shift+Space';
 // Windows that aren't the app's own (a video's picture-in-picture, a page's dialog) are
 // hidden natively by the panic key, kept hidden while it's active (also ones that show
 // themselves meanwhile), and brought back with the rest. Native, so a hung page or a
@@ -74,10 +77,87 @@ let protectedOn = true;
 
 // Every BrowserWindow this app creates (main window, pages' pop-ups) gets protected,
 // and keeps a neutral title so page titles never reach the (captured) taskbar.
+let openingQuickNote = false;
 app.on('browser-window-created', (_e, win) => {
   win.setContentProtection(protectedOn);
   lockTitle(win);
-  panic.adopt(win); // a pop-up opened while the panic key is active stays hidden
+  // A pop-up opened while the panic key is active stays hidden; the quick note was asked
+  // for on purpose, so it shows.
+  if (!openingQuickNote) panic.adopt(win);
+});
+
+// ---- quick note from any app (quick.html, renderer/quicknote.js) ----
+// A small protected window: Enter sends the text to the host page, which adds it to the
+// "Quick notes" note; nothing else keeps it.
+// Made on the first press, then hidden and shown again, so it opens at once. It is not a
+// page: none of the page hooks (pop-ups, browser keys, dark mode) and it never navigates.
+let quickWin = null;
+const QUICK_SIZE = { width: 520, height: 170 };
+function quickPosition() {
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  return { x: Math.round(area.x + (area.width - QUICK_SIZE.width) / 2), y: Math.round(area.y + (area.height - QUICK_SIZE.height) / 3) };
+}
+function showQuickNote() {
+  if (!quickWin || quickWin.isDestroyed()) return;
+  const { x, y } = quickPosition();
+  if (!quickWin.isVisible()) quickWin.setBounds({ x, y, ...QUICK_SIZE });
+  nativeGuard.keepShown(quickWin.getNativeWindowHandle()); // shows even while the panic key is active
+  quickWin.setAlwaysOnTop(true, 'floating');
+  quickWin.webContents.send('quick:state', { protected: protectedOn });
+  quickWin.show();
+  quickWin.focus();
+}
+function openQuickNote() {
+  if (quickWin && !quickWin.isDestroyed()) { showQuickNote(); return; }
+  openingQuickNote = true;
+  try {
+    quickWin = new BrowserWindow({
+      ...QUICK_SIZE, ...quickPosition(),
+      frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+      alwaysOnTop: true, skipTaskbar: true, show: false, backgroundColor: '#1b1b22', title: 'Private Workspace',
+      webPreferences: { preload: path.join(__dirname, 'quick-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+    });
+  } finally {
+    openingQuickNote = false;
+  }
+  const contents = quickWin.webContents;
+  // A dropped file or link would otherwise load in the window.
+  contents.on('will-navigate', (e) => e.preventDefault());
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Clicked away: it stops floating over other apps (the key brings it back).
+  // (A blur can arrive late, after the box was hidden and shown again: then it's ignored.)
+  quickWin.on('blur', () => {
+    if (quickWin && !quickWin.isDestroyed() && quickWin.isVisible() && !quickWin.isFocused()) quickWin.setAlwaysOnTop(false);
+  });
+  quickWin.loadFile(path.join(__dirname, 'quick.html'));
+  quickWin.once('ready-to-show', showQuickNote);
+  quickWin.on('closed', () => { quickWin = null; });
+}
+// Enter in the quick note: the host page adds it to "Quick notes" and says how that went;
+// the box hides only once it's saved, so nothing typed is lost when saving fails.
+const quickSaves = new Map();
+let quickSaveId = 0;
+ipcMain.handle('quick:save', (event, text) => {
+  if (!quickWin || event.sender !== quickWin.webContents || typeof text !== 'string' || !text.trim()) return { ok: false, error: 'nothing to save' };
+  if (!mainWin || mainWin.isDestroyed()) return { ok: false, error: 'the workspace is not open' };
+  const id = ++quickSaveId;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { quickSaves.delete(id); resolve({ ok: false, error: 'the workspace did not answer' }); }, 10000);
+    quickSaves.set(id, (r) => { clearTimeout(timer); resolve(r); });
+    mainWin.webContents.send('quick-note:add', { id, text: text.slice(0, 20000) });
+  }).then((r) => {
+    if (r.ok && quickWin && !quickWin.isDestroyed()) quickWin.hide();
+    return r;
+  });
+});
+ipcMain.on('quick-note:done', (event, { id, ok, error } = {}) => {
+  const done = event.sender === mainWin?.webContents && quickSaves.get(id);
+  if (!done) return;
+  quickSaves.delete(id);
+  done({ ok: ok === true, error: ok === true ? undefined : String(error || 'unknown error').slice(0, 300) });
+});
+ipcMain.on('quick:cancel', (event) => {
+  if (quickWin && event.sender === quickWin.webContents) quickWin.hide();
 });
 
 // Sticky notices (warnings) stay until the user dismisses them.
@@ -96,7 +176,8 @@ function guardPageWindows(contents) {
       return { action: 'allow', overrideBrowserWindowOptions: popupOptions() };
     }
     if (route === 'tab' && mainWin && !mainWin.isDestroyed()) {
-      mainWin.webContents.send('workspace-open-tab', { url, background: disposition === 'background-tab' });
+      // name + opener: a second link to the same named target reuses that tab (renderer/app.js).
+      mainWin.webContents.send('workspace-open-tab', { url, background: disposition === 'background-tab', name: tabName(frameName), openerId: contents.id });
       return { action: 'deny' };
     }
     if (route === 'tab') return { action: 'allow', overrideBrowserWindowOptions: popupOptions() };
@@ -107,6 +188,7 @@ function guardPageWindows(contents) {
 }
 
 app.on('web-contents-created', (_e, contents) => {
+  if (openingQuickNote) return; // the quick note window (openQuickNote) is not a page
   const type = contents.getType();
 
   // The <webview> is attached to the host window's webContents, so this check
@@ -545,7 +627,10 @@ function createWindow() {
   // The host page itself never opens windows.
   mainWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWin.webContents.on('will-navigate', (e) => e.preventDefault());
-  mainWin.on('closed', () => { mainWin = null; });
+  mainWin.on('closed', () => {
+    mainWin = null;
+    if (quickWin && !quickWin.isDestroyed()) quickWin.destroy(); // hidden, it would keep the app running
+  });
   // Blur when away (renderer/blur.js): tell the page whether the window has focus.
   const sendFocus = () => {
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('workspace-focus', { focused: mainWin.isFocused() });
@@ -565,6 +650,7 @@ ipcMain.handle('toggle-protection', (event) => {
   protectedOn = !protectedOn;
   for (const w of BrowserWindow.getAllWindows()) w.setContentProtection(protectedOn);
   nativeGuard.setEnabled(protectedOn);
+  if (quickWin && !quickWin.isDestroyed()) quickWin.webContents.send('quick:state', { protected: protectedOn });
   return protectedOn;
 });
 
@@ -652,6 +738,26 @@ ipcMain.handle('page:image-data', async (event, { webContentsId, src } = {}) => 
     return null;
   } finally {
     clearTimeout(timer);
+  }
+});
+
+// Page snapshot into a note: a picture of the tab's own page (not of the screen), of the
+// dragged rectangle or the whole visible page, as a PNG data: URL for the host to shrink.
+// Returns { data } or { error: 'loading' | 'crashed' | 'empty' } (renderer/snapshot.js words it).
+ipcMain.handle('page:snapshot', async (event, { webContentsId, rect } = {}) => {
+  const page = pipPage(event, webContentsId);
+  if (!page) return { error: 'empty' };
+  if (page.isCrashed()) return { error: 'crashed' };
+  if (page.isLoadingMainFrame()) return { error: 'loading' };
+  const ok = (n) => Number.isFinite(n) && n >= 0 && n <= 20000;
+  const area = rect && ['x', 'y', 'width', 'height'].every((k) => ok(rect[k])) && rect.width > 0 && rect.height > 0
+    ? { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) }
+    : undefined;
+  try {
+    const img = await page.capturePage(area);
+    return img.isEmpty() ? { error: 'empty' } : { data: img.toDataURL() };
+  } catch {
+    return { error: 'empty' };
   }
 });
 
@@ -770,6 +876,90 @@ ipcMain.handle('groups:save', async (event, data) => {
   } catch (err) {
     return { ok: false, error: err.message };
   }
+});
+
+// ---- hide with a mouse corner (lib/hot-corner.js) ----
+// While a corner is chosen, the cursor is read every 50 ms (in any app). Resting 300 ms in
+// that corner, with no mouse button held, hides everything like the panic key; it never
+// shows anything. Worked out in physical pixels, which follow the real display layout.
+// Paused while the screen is locked or the PC sleeps, and while Ctrl+Shift+H isn't ours
+// (nothing could bring the workspace back).
+const CORNER_DWELL_MS = 300;
+const cornerStore = createSecureStore({
+  file: path.join(app.getPath('userData'), 'hot-corner.enc'),
+  cipher: dpapi,
+  validate: validateCorner,
+  empty: () => validateCorner(null),
+});
+let hotCorner = null;
+let cornerTimer = null;
+let cornerPaused = false; // screen locked or asleep
+let cornerDisplays = null; // physical display bounds, until the layout changes
+const physicalDisplays = () => cornerDisplays
+  || (cornerDisplays = screen.getAllDisplays().map((d) => ({ bounds: screen.dipToScreenRect(null, d.bounds) })));
+function cursorNow() {
+  const c = cursor.read();
+  if (c || cursor.available()) return c; // null: Windows won't say (lock screen, UAC)
+  return { ...screen.dipToScreenPoint(screen.getCursorScreenPoint()), buttonDown: false };
+}
+function inCorner(corner) {
+  const c = cursorNow();
+  return !!c && !c.buttonDown && cornerAt(c, physicalDisplays(), corner);
+}
+const panicKeyOurs = () => globalShortcut.isRegistered(PANIC_ACCELERATOR);
+let toldNoPanicKey = false;
+function watchCorner(corner) {
+  hotCorner = corner;
+  clearInterval(cornerTimer);
+  cornerTimer = null;
+  if (!corner || cornerPaused) return;
+  const trigger = createCornerTrigger({ dwellMs: CORNER_DWELL_MS, inCornerNow: inCorner(corner) });
+  cornerTimer = setInterval(() => {
+    try {
+      if (!trigger.update(inCorner(hotCorner), performance.now())) return;
+      if (!panicKeyOurs()) {
+        if (!toldNoPanicKey) notifyHost('Hide corner is paused: Ctrl+Shift+H is used by another app, so nothing could bring the workspace back.', { sticky: true });
+        toldNoPanicKey = true;
+        return;
+      }
+      panic.hide();
+    } catch (err) {
+      console.error('hide corner:', err);
+    }
+  }, 50);
+}
+const cornerReady = app.whenReady()
+  .then(() => {
+    if (!isFirstInstance) return validateCorner(null); // this copy is about to quit
+    for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => { cornerDisplays = null; });
+    const pause = (paused) => () => { cornerPaused = paused; watchCorner(hotCorner); };
+    for (const ev of ['lock-screen', 'suspend']) powerMonitor.on(ev, pause(true));
+    for (const ev of ['unlock-screen', 'resume']) powerMonitor.on(ev, pause(false));
+    return cornerStore.load();
+  })
+  .then((data) => watchCorner(data.corner), () => watchCorner(null));
+app.on('will-quit', () => { cornerPaused = true; watchCorner(hotCorner); });
+
+ipcMain.handle('corner:get', async (event) => {
+  if (event.sender !== mainWin?.webContents) return null;
+  await cornerReady;
+  return hotCorner;
+});
+ipcMain.handle('corner:set', async (event, corner) => {
+  if (event.sender !== mainWin?.webContents) return { ok: false, error: 'Not allowed' };
+  const data = validateCorner({ version: 1, corner });
+  if (data.corner !== corner && corner !== null) return { ok: false, error: 'Unknown corner' };
+  await cornerReady; // the saved setting is loaded first, so it can't overwrite this one
+  if (data.corner && !panicKeyOurs()) {
+    return { ok: false, error: 'Ctrl+Shift+H is used by another app, so nothing could bring the workspace back' };
+  }
+  try {
+    await cornerStore.save(data);
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+  watchCorner(data.corner);
+  return { ok: true, corner: data.corner };
 });
 
 ipcMain.handle('notes:load', (event) => {
@@ -950,6 +1140,10 @@ app.whenReady().then(() => {
     mainWin.webContents.once('did-finish-load', () => notifyHost(
       'Panic key Ctrl+Shift+H is used by another app, so it is unavailable.'));
   }
+  if (!globalShortcut.register(QUICK_NOTE_ACCELERATOR, openQuickNote)) {
+    mainWin.webContents.once('did-finish-load', () => notifyHost(
+      'Quick note key Ctrl+Shift+Space is used by another app, so it is unavailable.'));
+  }
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -992,7 +1186,7 @@ app.on('will-quit', () => globalShortcut.unregisterAll());
 // Pending notes, session and dark-mode saves, waiting at most 5 s (a stuck disk).
 const SAVE_WAIT_MS = 5000;
 function waitForSaves() {
-  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle(), permStore?.whenIdle()]);
+  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle(), permStore?.whenIdle(), cornerStore.whenIdle()]);
   return Promise.race([saves, new Promise((r) => setTimeout(r, SAVE_WAIT_MS))]);
 }
 
@@ -1012,4 +1206,4 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-module.exports = { getMainWindow: () => mainWin, nativeGuard, togglePanic: () => panic.toggle() };
+module.exports = { getMainWindow: () => mainWin, nativeGuard, togglePanic: () => panic.toggle(), openQuickNote, getQuickWindow: () => quickWin };

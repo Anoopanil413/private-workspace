@@ -3,6 +3,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('workspace', {
   toggleProtection: () => ipcRenderer.invoke('toggle-protection'),
   getProtection: () => ipcRenderer.invoke('get-protection'),
+  // Hide with a mouse corner: null (off) or 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'.
+  corner: {
+    get: () => ipcRenderer.invoke('corner:get'),
+    set: (corner) => ipcRenderer.invoke('corner:set', corner === null ? null : String(corner)),
+  },
   onNotice: (fn) => ipcRenderer.on('workspace-notice', (_e, msg) =>
     fn(String(msg && msg.text), { sticky: Boolean(msg && msg.sticky) })),
   onUpdateReady: (fn) => ipcRenderer.on('update:ready', (_e, msg) => fn({ version: String(msg && msg.version) })),
@@ -12,6 +17,10 @@ contextBridge.exposeInMainWorld('workspace', {
   copyImage: (webContentsId, x, y, src) => ipcRenderer.invoke('page:copy-image', { webContentsId, x, y, src: String(src || '') }),
   leaveFullscreen: () => ipcRenderer.invoke('page:leave-fullscreen'),
   imageData: (webContentsId, src) => ipcRenderer.invoke('page:image-data', { webContentsId: Number(webContentsId), src: String(src || '') }),
+  snapshot: (webContentsId, rect) => ipcRenderer.invoke('page:snapshot', {
+    webContentsId: Number(webContentsId),
+    rect: rect ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null,
+  }),
   pipState: (webContentsId) => ipcRenderer.invoke('page:pip-state', Number(webContentsId)),
   pip: (webContentsId, x, y) => ipcRenderer.invoke('page:pip', { webContentsId: Number(webContentsId), x: Number(x), y: Number(y) }),
   onTabFavicon: (fn) => ipcRenderer.on('tab:favicon', (_e, msg) => fn({
@@ -31,11 +40,20 @@ contextBridge.exposeInMainWorld('workspace', {
     revoke: (host) => ipcRenderer.invoke('perm:revoke', String(host)),
   },
   onTabMedia: (fn) => ipcRenderer.on('tab:media', (_e, m) => fn({ webContentsId: Number(m && m.webContentsId), video: Boolean(m && m.video), audio: Boolean(m && m.audio) })),
+  // fn returns { ok, error }; the quick note box waits for it.
+  onQuickNote: (fn) => ipcRenderer.on('quick-note:add', async (_e, m) => {
+    let r;
+    try { r = await fn({ text: String((m && m.text) || '') }); } catch (err) { r = { ok: false, error: err && err.message }; }
+    ipcRenderer.send('quick-note:done', { id: m && m.id, ok: !!(r && r.ok), error: r && r.error ? String(r.error) : undefined });
+  }),
   onPageScroll: (fn) => ipcRenderer.on('workspace-page-scroll', () => fn()),
   onWindowFocus: (fn) => ipcRenderer.on('workspace-focus', (_e, msg) => fn({ focused: Boolean(msg && msg.focused) })),
   onShortcut: (fn) => ipcRenderer.on('workspace-shortcut', (_e, msg) => fn({ action: String(msg && msg.action) })),
   onOpenTab: (fn) => ipcRenderer.on('workspace-open-tab', (_e, msg) =>
-    fn({ url: String(msg && msg.url), background: Boolean(msg && msg.background) })),
+    fn({
+      url: String(msg && msg.url), background: Boolean(msg && msg.background),
+      name: msg && typeof msg.name === 'string' ? msg.name : null, openerId: Number(msg && msg.openerId) || 0,
+    })),
   adblock: {
     onCount: (fn) => ipcRenderer.on('adblock:count', (_e, msg) =>
       fn({ webContentsId: Number(msg && msg.webContentsId), count: Number(msg && msg.count) || 0 })),

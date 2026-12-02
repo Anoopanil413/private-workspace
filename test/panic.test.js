@@ -103,3 +103,49 @@ test('toggle runs onShow after bringing the windows back', () => {
   panic.toggle();
   assert.deepEqual(seen, ['hide', 'show']);
 });
+
+test('a window shown while hidden (the quick note) is hidden by the next press, which keeps the rest hidden', () => {
+  const main = fakeWindow();
+  const panic = createPanic(() => [main, quick]);
+  const quick = fakeWindow({ visible: false });
+  panic.toggle();
+  quick.show(); // opened on purpose while everything is hidden
+  assert.equal(panic.toggle(), true);
+  assert.equal(panic.isHidden(), true);
+  assert.equal(quick.visible, false);
+  assert.equal(main.visible, false);
+  // The press after that brings everything back, the quick note too.
+  assert.equal(panic.toggle(), false);
+  assert.equal(main.visible, true);
+  assert.equal(quick.visible, true);
+});
+
+test('hide: hides like the panic key and never shows anything', () => {
+  const main = fakeWindow();
+  const panic = createPanic(() => [main, quick]);
+  const quick = fakeWindow({ visible: false });
+  assert.equal(panic.hide(), true);
+  assert.equal(main.visible, false);
+  assert.equal(panic.hide(), true); // already hidden: nothing comes back
+  assert.equal(main.visible, false);
+  quick.show(); // opened on purpose while hidden
+  panic.hide();
+  assert.equal(quick.visible, false);
+  assert.equal(main.visible, false);
+  // The panic key still brings everything back.
+  assert.equal(panic.toggle(), false);
+  assert.equal(main.visible, true);
+  assert.equal(quick.visible, true);
+});
+
+test('hide never brings anything back and runs onHide only when it hides', () => {
+  const main = fakeWindow();
+  const seen = [];
+  const panic = createPanic(() => [main], { onHide: () => seen.push('hide'), onShow: () => seen.push('show') });
+  panic.hide();
+  panic.hide();
+  panic.hide();
+  assert.deepEqual(seen, ['hide']);
+  assert.equal(main.visible, false);
+  assert.equal(panic.isHidden(), true);
+});

@@ -25,3 +25,12 @@ test('editorShortcut leaves other keys alone', () => {
     assert.equal(editorShortcut(e), null, JSON.stringify(e));
   }
 });
+
+test('imageScale: longest side at most maxSide, and no wider than maxWidth when given', () => {
+  const { imageScale } = require('../renderer/rich-editor');
+  assert.equal(imageScale(800, 400), 1);
+  assert.equal(imageScale(3200, 1000), 0.5);
+  // A snapshot on a 150 % screen comes back 1.5x as many pixels as the area dragged.
+  assert.equal(imageScale(450, 225, { maxWidth: 300 }), 300 / 450);
+  assert.equal(imageScale(300, 150, { maxWidth: 300 }), 1);
+});

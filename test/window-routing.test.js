@@ -32,8 +32,22 @@ test('a form posting to a new window stays a popup so the POST body is kept', ()
   assert.equal(routeWindowOpen({ url: 'https://bank.test/sso', disposition: 'foreground-tab', postBody: { data: [] } }), 'popup');
 });
 
-test('window.open into a named window stays a popup; _blank and unnamed go to a tab', () => {
-  assert.equal(routeWindowOpen({ url: 'https://idp.test/auth', disposition: 'foreground-tab', frameName: 'auth' }), 'popup');
+test('a link with a named target (target="results", the common target="blank") goes to a tab, as in Chrome', () => {
+  assert.equal(routeWindowOpen({ url: 'https://shop.test/item', disposition: 'foreground-tab', frameName: 'results' }), 'tab');
+  assert.equal(routeWindowOpen({ url: 'https://shop.test/item', disposition: 'foreground-tab', frameName: 'blank' }), 'tab');
+  assert.equal(routeWindowOpen({ url: 'https://shop.test/item', disposition: 'background-tab', frameName: 'results' }), 'tab');
+  // With a size it's a pop-up window, named or not (sign-in windows).
+  assert.equal(routeWindowOpen({ url: 'https://idp.test/auth', disposition: 'new-window', frameName: 'auth' }), 'popup');
   assert.equal(routeWindowOpen({ url: 'https://example.com', disposition: 'foreground-tab', frameName: '_blank' }), 'tab');
   assert.equal(routeWindowOpen({ url: 'https://example.com', disposition: 'foreground-tab', frameName: '' }), 'tab');
+});
+
+test('tabName: the name a link opens its tab under, so the same name reuses that tab', () => {
+  const { tabName } = require('../lib/window-routing');
+  assert.equal(tabName('results'), 'results');
+  assert.equal(tabName('blank'), 'blank');
+  assert.equal(tabName(''), null);
+  assert.equal(tabName('_blank'), null);
+  assert.equal(tabName('_BLANK'), null);
+  assert.equal(tabName(undefined), null);
 });

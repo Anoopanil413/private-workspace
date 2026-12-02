@@ -28,6 +28,15 @@
   .hint { color: var(--muted); font-size: 12px; }
   .blur-toggle { font-size: 12px; padding: 4px 10px; color: var(--muted); }
   .blur-toggle[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-dim); }
+  /* hide with a mouse corner (renderer/hot-corner-ui.js) */
+  .corner-wrap { position: relative; }
+  .corner-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 270px; display: flex; flex-direction: column;
+                gap: 2px; padding: 10px; background: var(--bar); border: 1px solid var(--line); border-radius: 10px;
+                box-shadow: 0 10px 30px rgba(0,0,0,.4); font-size: 13px; }
+  .corner-pop[hidden] { display: none; }
+  .corner-pop b { margin-bottom: 4px; }
+  .corner-pop .cl-row[aria-checked="true"] { color: var(--accent); }
+  .corner-pop .ab-sub { color: var(--muted); font-size: 12px; margin-top: 6px; }
   /* Blur when away: everything but the status strip, web pages included. */
   body.privacy-blur > *:not(.status):not(script) { filter: blur(14px); pointer-events: none; user-select: none; }
   body.privacy-blur::after { content: "Hidden while you're in another app"; position: fixed; left: 50%; top: 50%;
@@ -200,6 +209,35 @@
   .sg-row button { padding: 3px 10px; font-size: 12px; }
   .sg-save-all { margin-top: 6px; align-self: flex-start; font-size: 12px; padding: 4px 10px; }
   .sg-save-all:disabled { opacity: .5; cursor: default; }
+  /* page snapshot (renderer/snapshot.js) */
+  .snap { position: absolute; inset: 0; z-index: 8; cursor: crosshair; background: rgba(0,0,0,.18); outline: none; }
+  .snap[hidden] { display: none; }
+  .snap-hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: var(--bar); color: var(--text);
+               border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+  .snap-rect { position: absolute; border: 2px dashed var(--accent); background: rgba(52,211,153,.12); pointer-events: none; }
+  .snap-rect[hidden] { display: none; }
+
+  /* new tab page (renderer/newtab.js) */
+  .newtab { position: absolute; inset: 0; z-index: 3; background: var(--bg); color: var(--text); overflow-y: auto; }
+  .newtab[hidden] { display: none; }
+  .nt-inner { max-width: 760px; margin: 0 auto; padding: 48px 24px; display: flex; flex-direction: column; gap: 26px; }
+  .nt-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .nt-tiles:empty { display: none; }
+  .nt-tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 10px; border-radius: 12px;
+             background: var(--bar); border: 1px solid var(--line); }
+  .nt-tile:hover { border-color: var(--focus); }
+  .nt-letter { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 18px;
+               background: var(--accent-dim); color: var(--accent); }
+  .nt-tile span:last-child { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .nt-sec h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .nt-sec[hidden] { display: none; }
+  .nt-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  .nt-item { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-size: 13px; }
+  .nt-item small { color: var(--muted); }
+  .nt-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .nt-hint { color: var(--muted); text-align: center; margin: 0; }
+  .nt-hint[hidden] { display: none; }
+
   /* camera and microphone per site */
   .perm-bar { position: absolute; left: 0; right: 0; top: 0; z-index: 6; display: flex; gap: 8px; align-items: center;
               padding: 10px 14px; background: var(--bar); border-bottom: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
@@ -330,6 +368,10 @@
     <span class="spacer"></span>
     <span class="hint"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> hides everything</span>
     <button id="blur-toggle" class="blur-toggle" aria-pressed="true">◐ Blur when away</button>
+    <span class="corner-wrap">
+      <button id="corner-btn" class="blur-toggle" aria-pressed="false">◰ Hide corner: off</button>
+      <div id="corner-pop" class="corner-pop" role="menu" aria-label="Hide corner" hidden></div>
+    </span>
     <button id="toggle">Turn off</button>
   </div>
   <div class="banner" id="banner">
@@ -355,6 +397,7 @@
       <button id="closed-btn" title="Recently closed tabs and groups (Ctrl+Shift+T reopens the newest)" aria-haspopup="true" aria-expanded="false">↺</button>
       <div id="closed-pop" class="ab-pop closed-pop" role="dialog" aria-label="Recently closed" hidden></div>
       <button id="reader-btn" title="Reading view: just the article" aria-pressed="false">📖</button>
+      <button id="snap-btn" title="Snapshot of the page into a note (Ctrl+Shift+S)">📸</button>
       <button id="cam-btn" title="Camera and microphone for this site" aria-haspopup="true" aria-expanded="false" hidden>🎥</button>
       <div id="cam-pop" class="ab-pop cam-pop" role="dialog" aria-label="Camera and microphone" hidden></div>
       <input id="url" placeholder="Search or enter address" spellcheck="false" autocomplete="off" aria-autocomplete="list" aria-controls="suggest">
@@ -370,6 +413,18 @@
     </div>
     <div class="browser-area" id="browser-area">
     <div class="webviews" id="webviews">
+      <div class="snap" id="snap" tabindex="-1" role="dialog" aria-label="Snapshot" hidden>
+        <div class="snap-hint">Drag over part of the page, or click to snap all of it · Esc cancels</div>
+        <div class="snap-rect" id="snap-rect" hidden></div>
+      </div>
+      <div class="newtab" id="newtab" role="region" aria-label="New tab" hidden>
+        <div class="nt-inner">
+          <div class="nt-tiles" id="nt-tiles"></div>
+          <section class="nt-sec" id="nt-groups-sec"><h4>Saved groups</h4><div class="nt-list" id="nt-groups"></div></section>
+          <section class="nt-sec" id="nt-closed-sec"><h4>Recently closed</h4><div class="nt-list" id="nt-closed"></div></section>
+          <p class="nt-hint" id="nt-hint">Type an address or a search above.</p>
+        </div>
+      </div>
       <div class="perm-bar" id="perm-bar" role="alertdialog" aria-labelledby="perm-text" hidden>
         <span id="perm-text"></span>
         <span class="spacer"></span>
@@ -482,6 +537,7 @@
 <script src="renderer/notes-model.js"></script>
 <script src="renderer/markdown.js"></script>
 <script src="renderer/rich-editor.js"></script>
+<script src="renderer/quicknote.js"></script>
 <script src="renderer/notes-ui.js"></script>
 <script src="renderer/shortcuts.js"></script>
 <script src="renderer/tab-media.js"></script>
@@ -494,12 +550,15 @@
 <script src="renderer/adblock-ui.js"></script>
 <script src="renderer/dark-ui.js"></script>
 <script src="renderer/blur.js"></script>
+<script src="renderer/hot-corner-ui.js"></script>
 <script src="renderer/side-notes.js"></script>
 <script src="renderer/fullscreen.js"></script>
 <script src="renderer/clip.js"></script>
 <script src="node_modules/@mozilla/readability/Readability.js"></script>
 <script src="node_modules/@mozilla/readability/Readability-readerable.js"></script>
 <script src="renderer/reader.js"></script>
+<script src="renderer/newtab.js"></script>
+<script src="renderer/snapshot.js"></script>
 <script src="renderer/context-menu.js"></script>
 <script src="renderer/app.js"></script>
 </body>

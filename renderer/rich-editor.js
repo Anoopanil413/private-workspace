@@ -26,9 +26,13 @@
   // phone photo doesn't make the encrypted notes file huge. Returns a data: URL.
   const MAX_IMAGE_DATA = 3 * 1024 * 1024;
   const isImageFile = (f) => f && /^image\/(png|jpeg|gif|webp|bmp)$/i.test(f.type);
-  async function shrinkImage(blob, { maxSide = 1600, type = 'image/webp', quality = 0.85 } = {}) {
+  // maxWidth: a page snapshot is kept at the size it was on screen (on a 150 % display the
+  // capture has 1.5x the pixels).
+  const imageScale = (width, height, { maxSide = 1600, maxWidth = Infinity } = {}) =>
+    Math.min(1, maxSide / Math.max(width, height), maxWidth / width);
+  async function shrinkImage(blob, { maxSide = 1600, maxWidth, type = 'image/webp', quality = 0.85 } = {}) {
     const bitmap = await createImageBitmap(blob);
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const scale = imageScale(bitmap.width, bitmap.height, { maxSide, maxWidth });
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -46,9 +50,9 @@
     return new Blob([bytes], { type });
   }
   // A note-ready <img> for an image file or blob, or null (with a reason) when it can't be.
-  async function noteImage(blob) {
+  async function noteImage(blob, { maxWidth } = {}) {
     let dataUrl;
-    try { dataUrl = await shrinkImage(blob); } catch { return { error: 'this image could not be read' }; }
+    try { dataUrl = await shrinkImage(blob, { maxWidth }); } catch { return { error: 'this image could not be read' }; }
     if (dataUrl.length * 0.75 > MAX_IMAGE_DATA) return { error: 'the image is too large, even after shrinking' };
     return { html: `<img src="${dataUrl}" alt="">` };
   }
@@ -377,5 +381,5 @@
     };
   }
 
-  return { editorShortcut, createRichEditor, shrinkImage, noteImage, dataUrlToBlob, MAX_IMAGE_DATA };
+  return { editorShortcut, createRichEditor, imageScale, shrinkImage, noteImage, dataUrlToBlob, MAX_IMAGE_DATA };
 });
