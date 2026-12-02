@@ -137,3 +137,15 @@ test('hide: hides like the panic key and never shows anything', () => {
   assert.equal(main.visible, true);
   assert.equal(quick.visible, true);
 });
+
+test('hide never brings anything back and runs onHide only when it hides', () => {
+  const main = fakeWindow();
+  const seen = [];
+  const panic = createPanic(() => [main], { onHide: () => seen.push('hide'), onShow: () => seen.push('show') });
+  panic.hide();
+  panic.hide();
+  panic.hide();
+  assert.deepEqual(seen, ['hide']);
+  assert.equal(main.visible, false);
+  assert.equal(panic.isHidden(), true);
+});

@@ -1,7 +1,7 @@
 // Private Workspace — windows whose contents are excluded from screen capture.
 // setContentProtection(true) calls SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE),
 // so screenshots, screen-share and tracker captures do not see these windows.
-const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, safeStorage, screen, session, webContents } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, session, webContents } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -9,6 +9,7 @@ const nativeGuard = require('./native-guard');
 const { lockTitle, popupOptions: privatePopupOptions } = require('./lib/window-privacy');
 const { createPanic } = require('./lib/panic');
 const { cornerAt, createCornerTrigger, validateCorner } = require('./lib/hot-corner');
+const cursor = require('./lib/cursor');
 const { createNotesStore } = require('./lib/notes-store');
 const { createSecureStore } = require('./lib/secure-store');
 const { validateSession, emptySession } = require('./renderer/session');
@@ -877,8 +878,12 @@ ipcMain.handle('groups:save', async (event, data) => {
 });
 
 // ---- hide with a mouse corner (lib/hot-corner.js) ----
-// While a corner is chosen, the cursor is read every 50 ms (in any app). Staying 100 ms in
-// that corner hides everything like the panic key; it never shows anything.
+// While a corner is chosen, the cursor is read every 50 ms (in any app). Resting 300 ms in
+// that corner, with no mouse button held, hides everything like the panic key; it never
+// shows anything. Worked out in physical pixels, which follow the real display layout.
+// Paused while the screen is locked or the PC sleeps, and while Ctrl+Shift+H isn't ours
+// (nothing could bring the workspace back).
+const CORNER_DWELL_MS = 300;
 const cornerStore = createSecureStore({
   file: path.join(app.getPath('userData'), 'hot-corner.enc'),
   cipher: dpapi,
@@ -887,22 +892,52 @@ const cornerStore = createSecureStore({
 });
 let hotCorner = null;
 let cornerTimer = null;
+let cornerPaused = false; // screen locked or asleep
+let cornerDisplays = null; // physical display bounds, until the layout changes
+const physicalDisplays = () => cornerDisplays
+  || (cornerDisplays = screen.getAllDisplays().map((d) => ({ bounds: screen.dipToScreenRect(null, d.bounds) })));
+function cursorNow() {
+  const c = cursor.read();
+  if (c || cursor.available()) return c; // null: Windows won't say (lock screen, UAC)
+  return { ...screen.dipToScreenPoint(screen.getCursorScreenPoint()), buttonDown: false };
+}
+function inCorner(corner) {
+  const c = cursorNow();
+  return !!c && !c.buttonDown && cornerAt(c, physicalDisplays(), corner);
+}
+const panicKeyOurs = () => globalShortcut.isRegistered(PANIC_ACCELERATOR);
+let toldNoPanicKey = false;
 function watchCorner(corner) {
   hotCorner = corner;
   clearInterval(cornerTimer);
   cornerTimer = null;
-  if (!corner) return;
-  const inCornerNow = cornerAt(screen.getCursorScreenPoint(), screen.getAllDisplays(), corner);
-  const trigger = createCornerTrigger({ dwellMs: 100, inCornerNow });
+  if (!corner || cornerPaused) return;
+  const trigger = createCornerTrigger({ dwellMs: CORNER_DWELL_MS, inCornerNow: inCorner(corner) });
   cornerTimer = setInterval(() => {
-    const inCorner = cornerAt(screen.getCursorScreenPoint(), screen.getAllDisplays(), hotCorner);
-    if (trigger.update(inCorner, Date.now())) panic.hide();
+    try {
+      if (!trigger.update(inCorner(hotCorner), performance.now())) return;
+      if (!panicKeyOurs()) {
+        if (!toldNoPanicKey) notifyHost('Hide corner is paused: Ctrl+Shift+H is used by another app, so nothing could bring the workspace back.', { sticky: true });
+        toldNoPanicKey = true;
+        return;
+      }
+      panic.hide();
+    } catch (err) {
+      console.error('hide corner:', err);
+    }
   }, 50);
 }
 const cornerReady = app.whenReady()
-  .then(() => cornerStore.load())
+  .then(() => {
+    if (!isFirstInstance) return validateCorner(null); // this copy is about to quit
+    for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => { cornerDisplays = null; });
+    const pause = (paused) => () => { cornerPaused = paused; watchCorner(hotCorner); };
+    for (const ev of ['lock-screen', 'suspend']) powerMonitor.on(ev, pause(true));
+    for (const ev of ['unlock-screen', 'resume']) powerMonitor.on(ev, pause(false));
+    return cornerStore.load();
+  })
   .then((data) => watchCorner(data.corner), () => watchCorner(null));
-app.on('will-quit', () => watchCorner(null));
+app.on('will-quit', () => { cornerPaused = true; watchCorner(hotCorner); });
 
 ipcMain.handle('corner:get', async (event) => {
   if (event.sender !== mainWin?.webContents) return null;
@@ -914,6 +949,9 @@ ipcMain.handle('corner:set', async (event, corner) => {
   const data = validateCorner({ version: 1, corner });
   if (data.corner !== corner && corner !== null) return { ok: false, error: 'Unknown corner' };
   await cornerReady; // the saved setting is loaded first, so it can't overwrite this one
+  if (data.corner && !panicKeyOurs()) {
+    return { ok: false, error: 'Ctrl+Shift+H is used by another app, so nothing could bring the workspace back' };
+  }
   try {
     await cornerStore.save(data);
   } catch (err) {
@@ -1147,7 +1185,7 @@ app.on('will-quit', () => globalShortcut.unregisterAll());
 // Pending notes, session and dark-mode saves, waiting at most 5 s (a stuck disk).
 const SAVE_WAIT_MS = 5000;
 function waitForSaves() {
-  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle(), permStore?.whenIdle()]);
+  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle(), permStore?.whenIdle(), cornerStore.whenIdle()]);
   return Promise.race([saves, new Promise((r) => setTimeout(r, SAVE_WAIT_MS))]);
 }
 

@@ -79,3 +79,28 @@ test('createCornerTrigger: already in the corner when turned on, it must leave f
   assert.equal(t.update(true, 700), false);
   assert.equal(t.update(true, 800), true);
 });
+
+test('cornerAt: a display that starts a pixel or two past the corner still makes it not outer', () => {
+  // Right display begins 1 px below the left one's top edge: from (1919, 1) the cursor moves on.
+  const near = [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }, { bounds: { x: 1920, y: 1, width: 1920, height: 1080 } }];
+  assert.equal(cornerAt({ x: 1919, y: 0 }, near, 'top-right'), false);
+  assert.equal(cornerAt({ x: 1919, y: 1 }, near, 'top-right'), false);
+  // Starting 10 px down is far enough: the corner is outer.
+  const far = [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }, { bounds: { x: 1920, y: 10, width: 1920, height: 1080 } }];
+  assert.equal(cornerAt({ x: 1919, y: 0 }, far, 'top-right'), true);
+});
+
+test('cornerAt: negative coordinates and three displays', () => {
+  // A display left of the primary, one above the primary (smaller, centred), and the primary.
+  const three = [
+    { bounds: { x: -1280, y: 0, width: 1280, height: 1024 } },
+    { bounds: { x: 0, y: 0, width: 1920, height: 1080 } },
+    { bounds: { x: 320, y: -1080, width: 1280, height: 1080 } },
+  ];
+  assert.equal(cornerAt({ x: -1280, y: 0 }, three, 'top-left'), true);
+  assert.equal(cornerAt({ x: -1280, y: 1023 }, three, 'bottom-left'), true);
+  assert.equal(cornerAt({ x: 0, y: 0 }, three, 'top-left'), false); // the left display is beside it
+  assert.equal(cornerAt({ x: 1919, y: 0 }, three, 'top-right'), true); // the top one ends at x 1600
+  assert.equal(cornerAt({ x: 320, y: -1080 }, three, 'top-left'), true);
+  assert.equal(cornerAt({ x: 1599, y: -1 }, three, 'bottom-right'), false); // the primary is below it
+});
