@@ -873,6 +873,18 @@
   const noHash = (u) => String(u || '').split('#')[0];
   tabs.onChange((t) => { if (readerTab && (t !== readerTab || noHash(t.url) !== noHash(readerUrl))) closeReader(); });
 
+  // ---- automatic encrypted backup (renderer/backup-ui.js; main.js runBackup) ----
+  const backupDialog = PWBackupUI.createBackupDialog({
+    els: {
+      dialog: byId('backup-dialog'), status: byId('bk-status'), folder: byId('bk-folder'), choose: byId('bk-choose'),
+      pass: byId('bk-pass'), confirm: byId('bk-confirm'), error: byId('bk-error'), off: byId('bk-off'), now: byId('bk-now'),
+      cancel: byId('bk-cancel'), save: byId('bk-save'),
+    },
+    api: window.workspace.backup,
+    notify: (text) => showNotice(text),
+  });
+  byId('notes-backup').addEventListener('click', () => backupDialog.open());
+
   // ---- tab preview on hover (renderer/tab-peek.js) ----
   // A tab not on screen can't be captured, so each tab's picture is taken while it is:
   // 1 s after it's shown or finished loading, and when the mouse comes onto the tab bar

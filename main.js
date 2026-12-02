@@ -32,6 +32,7 @@ const { createUpdater } = require('./lib/updater');
   }
 }
 const notesExport = require('./lib/notes-export');
+const { backupName, isDue, toPrune, validateBackup } = require('./lib/backup');
 const { routeWindowOpen, tabName } = require('./lib/window-routing');
 const { createAdblock } = require('./lib/adblock');
 const { matchShortcut, shouldStopOnEsc, zoomActionForWheel, createZoomAccumulator } = require('./renderer/shortcuts');
@@ -1013,6 +1014,114 @@ ipcMain.handle('notes:export', async (event, { kind, password } = {}) => {
   }
 });
 
+// ---- automatic encrypted backup of the notes (lib/backup.js, renderer/backup-ui.js) ----
+// Once a calendar day, notes-YYYY-MM-DD.pwnotes (the user's password, like Export) in the
+// folder they chose; the newest 7 kept. Checked an hour after the last check (and a
+// minute after start); a failure is retried hourly and told at most once a day.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const backupStore = createSecureStore({
+  file: path.join(app.getPath('userData'), 'backup.enc'),
+  cipher: dpapi,
+  validate: validateBackup,
+  empty: () => validateBackup(null),
+});
+let backupRunning = null;
+let pickedBackupFolder = null; // only a folder picked in the dialog (or the saved one) is accepted
+async function folderThere(folder) {
+  const st = await fs.promises.stat(folder).catch(() => null);
+  return !!(st && st.isDirectory());
+}
+function runBackup({ manual = false } = {}) {
+  if (backupRunning) return backupRunning;
+  backupRunning = (async () => {
+    const s = await backupStore.load();
+    if (!s.folder || !s.password) return { ok: false, error: 'backups are off' };
+    try {
+      if (!(await folderThere(s.folder))) throw new Error(`the folder ${s.folder} is not there (a USB stick or drive unplugged?)`);
+      await notesStore.whenIdle();
+      const { data, warning } = await notesStore.load();
+      // Never back up notes that couldn't be read, or nothing at all: the empty copy
+      // would push good older backups out.
+      if (warning) throw new Error(`your notes could not be read (${warning})`);
+      if (!data.notes.length) return { ok: true, skipped: true, file: null };
+      const bytes = await notesExport.encryptExport(data, s.password);
+      const name = backupName(new Date());
+      const file = path.join(s.folder, name);
+      const tmp = `${file}.tmp-${process.pid}`;
+      await fs.promises.writeFile(tmp, bytes);
+      await fs.promises.rename(tmp, file); // whole file or nothing; replaces today's
+      for (const old of toPrune(await fs.promises.readdir(s.folder))) {
+        await fs.promises.unlink(path.join(s.folder, old)).catch(() => {});
+      }
+      await backupStore.save({ ...(await backupStore.load()), lastAt: Date.now(), lastFile: name, lastError: null, errorAt: 0 });
+      return { ok: true, file: name, count: data.notes.length };
+    } catch (err) {
+      const error = String(err.message || err).replace(/[.\s]+$/, '');
+      const latest = await backupStore.load();
+      const tell = !manual && (error !== latest.lastError || Date.now() - latest.errorAt > DAY_MS);
+      await backupStore.save({ ...latest, lastError: error, errorAt: tell ? Date.now() : latest.errorAt }).catch(() => {});
+      if (tell) notifyHost(`The automatic backup of your notes failed: ${error}. It is tried again every hour.`, { sticky: true });
+      return { ok: false, error };
+    }
+  })().finally(() => { backupRunning = null; });
+  return backupRunning;
+}
+async function backupIfDue() {
+  try {
+    const s = await backupStore.load();
+    if (s.folder && s.password && (isDue(s.lastAt, Date.now()) || s.lastError)) await runBackup();
+  } catch (err) {
+    console.error('backup check:', err);
+  }
+}
+app.whenReady().then(() => {
+  if (!isFirstInstance) return;
+  setTimeout(backupIfDue, 60 * 1000);
+  setInterval(backupIfDue, 60 * 60 * 1000).unref?.();
+});
+
+ipcMain.handle('backup:get', async (event) => {
+  if (event.sender !== mainWin?.webContents) return null;
+  const s = await backupStore.load();
+  // Never the password itself.
+  return { enabled: !!(s.folder && s.password), folder: s.folder, hasPassword: !!s.password, lastAt: s.lastAt, lastFile: s.lastFile, lastError: s.lastError };
+});
+ipcMain.handle('backup:choose-folder', async (event) => {
+  if (event.sender !== mainWin?.webContents) return null;
+  const r = await dialog.showOpenDialog(mainWin, { title: 'Folder for the note backups', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  pickedBackupFolder = r.filePaths[0];
+  return pickedBackupFolder;
+});
+ipcMain.handle('backup:set', async (event, { folder, password } = {}) => {
+  if (event.sender !== mainWin?.webContents) return { ok: false, error: 'Not allowed' };
+  const s = await backupStore.load();
+  if (typeof folder !== 'string' || (folder !== pickedBackupFolder && folder !== s.folder)) return { ok: false, error: 'Choose the folder again.' };
+  if (!(await folderThere(folder))) return { ok: false, error: `The folder ${folder} is not there.` };
+  const pass = typeof password === 'string' && password ? password : s.password;
+  if (!pass || pass.length < notesExport.MIN_PASSWORD) return { ok: false, error: `Choose a password of at least ${notesExport.MIN_PASSWORD} characters.` };
+  try {
+    await backupStore.save({ ...s, folder, password: pass, lastError: null, errorAt: 0 });
+  } catch (err) {
+    return { ok: false, error: `The setting could not be saved: ${err.message}` };
+  }
+  return { ok: true, backup: await runBackup({ manual: true }) };
+});
+ipcMain.handle('backup:now', async (event) => {
+  if (event.sender !== mainWin?.webContents) return { ok: false, error: 'Not allowed' };
+  const r = await runBackup({ manual: true });
+  return r.skipped ? { ok: false, error: 'There are no notes to back up yet' } : r;
+});
+ipcMain.handle('backup:off', async (event) => {
+  if (event.sender !== mainWin?.webContents) return { ok: false, error: 'Not allowed' };
+  try {
+    await backupStore.save(validateBackup(null));
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
 // Import: the Open dialog is shown from this process, so native-guard protects it.
 // Picked files wait here (by token) for the password, for at most 5 minutes.
 // Notes may hold images (up to 15 MB a note), and .pwnotes is about 1.4x the notes' size.
@@ -1199,7 +1308,7 @@ app.on('will-quit', () => globalShortcut.unregisterAll());
 // Pending notes, session and dark-mode saves, waiting at most 5 s (a stuck disk).
 const SAVE_WAIT_MS = 5000;
 function waitForSaves() {
-  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle(), permStore?.whenIdle(), cornerStore.whenIdle()]);
+  const saves = Promise.allSettled([notesStore.whenIdle(), sessionStore.whenIdle(), groupsStore.whenIdle(), darkStore?.whenIdle(), zoomStore?.whenIdle(), permStore?.whenIdle(), cornerStore.whenIdle(), backupStore.whenIdle()]);
   return Promise.race([saves, new Promise((r) => setTimeout(r, SAVE_WAIT_MS))]);
 }
 

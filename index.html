@@ -352,7 +352,16 @@
   .editor blockquote { margin: 4px 0 4px 6px; padding-left: 14px; border-left: 3px solid var(--line); color: var(--muted); }
   #notes-dialog { background: var(--bar); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
                   padding: 20px; width: min(420px, calc(100vw - 32px)); }
-  #notes-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+  #notes-dialog::backdrop, #backup-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+  #backup-dialog { background: var(--bar); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; width: 460px; }
+  #backup-dialog h3 { margin: 0 0 4px; font-size: 16px; }
+  .bk-status { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  .bk-folder-row { display: flex; gap: 8px; align-items: center; color: var(--text); }
+  .bk-folder-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bk-note { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+  .bk-error { color: var(--danger); font-size: 13px; margin: 0 0 10px; min-height: 1em; }
+  #backup-dialog .spacer { flex: 1; }
+  #backup-dialog [hidden] { display: none; }
   #notes-dialog h3 { margin: 0 0 4px; font-size: 16px; }
   #nd-sub { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
   #nd-sub:empty { display: none; }
@@ -511,6 +520,7 @@
         <div class="notes-tools">
           <button id="notes-import" title="Add notes from a .pwnotes, .txt or .md file">Import…</button>
           <button id="notes-export" title="Save all notes to Downloads\Private Workspace">Export…</button>
+          <button id="notes-backup" title="Back up all notes, encrypted, to a folder you choose every day">Backups…</button>
           <span class="spacer"></span>
           <button id="notes-delete" class="danger">Delete</button>
         </div>
@@ -554,6 +564,25 @@
         <button id="nd-ok" type="button" class="primary">Export</button>
       </div>
     </dialog>
+    <dialog id="backup-dialog" class="notes-dialog" aria-labelledby="bk-title">
+      <h3 id="bk-title">Automatic backups</h3>
+      <p id="bk-status" class="bk-status"></p>
+      <div class="nd-field">Folder
+        <div class="bk-folder-row"><span id="bk-folder"></span><button id="bk-choose" type="button">Choose folder…</button></div></div>
+      <label class="nd-field">Password
+        <input type="password" id="bk-pass" autocomplete="off" spellcheck="false"></label>
+      <label class="nd-field">Confirm password
+        <input type="password" id="bk-confirm" autocomplete="off" spellcheck="false"></label>
+      <p class="bk-note">Every day a copy of all your notes, encrypted with this password, goes into the folder (the last 7 are kept). Keep the password: you need it to restore a backup with Import, on any PC. The app keeps it encrypted for this Windows account to make the daily copies.</p>
+      <p id="bk-error" class="bk-error" role="alert"></p>
+      <div class="nd-actions">
+        <button id="bk-off" type="button" class="danger">Turn off</button>
+        <button id="bk-now" type="button">Back up now</button>
+        <span class="spacer"></span>
+        <button id="bk-cancel" type="button">Close</button>
+        <button id="bk-save" type="button" class="primary">Save</button>
+      </div>
+    </dialog>
   </div>
 
 <div id="ctx-menu" class="ctx-menu" role="menu" aria-label="Page menu" hidden></div>
@@ -572,6 +601,7 @@
 <script src="renderer/tabs.js"></script>
 <script src="renderer/search-engines.js"></script>
 <script src="renderer/tab-peek.js"></script>
+<script src="renderer/backup-ui.js"></script>
 <script src="renderer/suggest.js"></script>
 <script src="renderer/bookmarks.js"></script>
 <script src="renderer/adblock-ui.js"></script>

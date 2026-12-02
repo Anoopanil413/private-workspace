@@ -160,6 +160,10 @@ do. In a very narrow window the panel hides until there's room.
   when it goes to another page.
 - **Fullscreen video** (YouTube's ⛶ button, F in most players) fills the whole screen; Esc brings the workspace back.
 - **Ctrl+click** or middle-click on a link opens it in a new tab in the background.
+- **Rest the mouse on a tab** for half a second to see its full title, address and a small picture of the page. A
+  tab that isn't on screen can't be photographed, so its picture is the one taken when you last had it open (after it
+  loads, after you switch to it, and when the mouse comes onto the tab bar). Pictures are kept in memory only and
+  dropped when the tab closes.
 
 ## Camera and microphone (video calls)
 
@@ -169,6 +173,27 @@ uses them. On a site you allowed, **🎥** next to the address bar shows that it
 and the list of all sites you allowed (**Remove** takes one back). Screen sharing by sites stays off: Windows' picker
 for it can't be hidden from capture, and so does a site's request to capture the whole screen or the PC's sound,
 even on a site you allowed. An embedded frame from another site counts as that other site (it asks for itself).
+
+## Search engine
+
+**🔍 DuckDuckGo ▾** left of the address bar picks the engine for searches: DuckDuckGo, Google, Bing, Brave Search or
+Startpage. When there are no tabs to restore, the first tab opens that engine's home page. To search once with another engine, type its keyword and a
+space first: `g visa photo` (Google), `b` (Bing), `d` (DuckDuckGo), `br` (Brave), `sp` (Startpage). The suggestion
+line says which engine will search. Addresses open as before.
+
+## Automatic backups of your notes
+
+**Backups…** on the Notes screen: choose a folder (a USB stick, OneDrive, another drive) and a password. Every day
+the app writes `notes-YYYY-MM-DD.pwnotes` there, encrypted with that password exactly like Export, and keeps the
+newest 7. Restore one with **Import…** and the password, on any PC. **Back up now** makes one at once.
+
+- The password is kept encrypted for this Windows account (`backup.enc`) so the daily copies need no typing; it's
+  never shown again. Leave the fields empty to keep it.
+- Only files named exactly like that are ever removed; anything else in the folder is left alone. A backup is written
+  to a temporary file first, so a half-written one never replaces a good one.
+- Notes that couldn't be read, or no notes at all, are not backed up (so good older copies aren't pushed out).
+- If the folder is gone (stick unplugged) or a backup fails, a notice says so, at most once a day for the same
+  problem, and it's tried again every hour.
 
 ## New tab page
 

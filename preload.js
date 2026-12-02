@@ -18,6 +18,14 @@ contextBridge.exposeInMainWorld('workspace', {
   leaveFullscreen: () => ipcRenderer.invoke('page:leave-fullscreen'),
   imageData: (webContentsId, src) => ipcRenderer.invoke('page:image-data', { webContentsId: Number(webContentsId), src: String(src || '') }),
   thumb: (webContentsId) => ipcRenderer.invoke('page:thumb', Number(webContentsId)),
+  // Daily encrypted backup of the notes (renderer/backup-ui.js).
+  backup: {
+    get: () => ipcRenderer.invoke('backup:get'),
+    chooseFolder: () => ipcRenderer.invoke('backup:choose-folder'),
+    set: ({ folder, password }) => ipcRenderer.invoke('backup:set', { folder: String(folder || ''), password: password ? String(password) : null }),
+    now: () => ipcRenderer.invoke('backup:now'),
+    off: () => ipcRenderer.invoke('backup:off'),
+  },
   snapshot: (webContentsId, rect) => ipcRenderer.invoke('page:snapshot', {
     webContentsId: Number(webContentsId),
     rect: rect ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null,
