@@ -873,6 +873,71 @@
   const noHash = (u) => String(u || '').split('#')[0];
   tabs.onChange((t) => { if (readerTab && (t !== readerTab || noHash(t.url) !== noHash(readerUrl))) closeReader(); });
 
+  // ---- tab preview on hover (renderer/tab-peek.js) ----
+  // A tab not on screen can't be captured, so each tab's picture is taken while it is:
+  // 1 s after it's shown or finished loading, and when the mouse comes onto the tab bar
+  // (just before another tab is picked). Kept here in memory only.
+  const stripEl = byId('browser-tabs');
+  const peekEl = byId('tab-peek');
+  const thumbs = new Map(); // tab -> data: URL
+  let thumbTimer = null;
+  async function takeThumb() {
+    const t = tabs.active();
+    if (!t || isBlank(t.url) || t.loading || t.crashed || t.pending) return;
+    let id;
+    try { id = t.webview.getWebContentsId(); } catch { return; }
+    let pic = null;
+    try { pic = await window.workspace.thumb(id); } catch {}
+    if (pic && tabs.list().includes(t)) thumbs.set(t, pic);
+  }
+  tabs.onChange(() => { clearTimeout(thumbTimer); thumbTimer = setTimeout(takeThumb, 1000); });
+  tabs.onListChange(() => { for (const t of thumbs.keys()) if (!tabs.list().includes(t)) thumbs.delete(t); });
+
+  let peekTab = null;
+  let peekTimer = null;
+  let peekQuiet = null; // a tab clicked or dragged: no card until the mouse leaves it
+  function hidePeek() { clearTimeout(peekTimer); peekTimer = null; peekEl.hidden = true; peekTab = null; }
+  function showPeek(t) {
+    if (!tabs.list().includes(t)) return;
+    const card = PWTabPeek.peekCard(t, { active: t === tabs.active(), thumb: thumbs.get(t) });
+    byId('peek-title').textContent = card.title;
+    byId('peek-address').textContent = card.address;
+    byId('peek-address').hidden = !card.address;
+    byId('peek-note').textContent = card.note;
+    byId('peek-note').hidden = !card.note;
+    const img = byId('peek-img');
+    img.hidden = !card.image;
+    if (card.image) img.src = card.image; else img.removeAttribute('src');
+    peekEl.hidden = false;
+    const pos = PWTabPeek.peekPosition(t.el.getBoundingClientRect(), peekEl.getBoundingClientRect(),
+      { width: window.innerWidth, height: window.innerHeight });
+    peekEl.style.left = `${pos.left}px`;
+    peekEl.style.top = `${pos.top}px`;
+    peekTab = t;
+  }
+  stripEl.addEventListener('mouseenter', takeThumb);
+  stripEl.addEventListener('mouseover', (e) => {
+    const el = e.target.closest && e.target.closest('.btab');
+    const t = el && tabs.list().find((x) => x.el === el);
+    if (!t) { hidePeek(); return; }
+    if (t === peekTab || t === peekQuiet) return;
+    peekQuiet = null;
+    clearTimeout(peekTimer);
+    // Once a card is up, moving to the next tab shows its card at once.
+    if (!peekEl.hidden) { showPeek(t); return; }
+    peekTimer = setTimeout(() => showPeek(t), PWTabPeek.HOVER_MS);
+  });
+  stripEl.addEventListener('mouseleave', () => { peekQuiet = null; hidePeek(); });
+  for (const type of ['mousedown', 'contextmenu', 'dragstart', 'wheel']) {
+    stripEl.addEventListener(type, (e) => {
+      const el = e.target.closest && e.target.closest('.btab');
+      peekQuiet = el ? tabs.list().find((x) => x.el === el) || null : null;
+      hidePeek();
+    }, true);
+  }
+  window.addEventListener('blur', hidePeek);
+  tabs.onListChange(() => { if (peekTab && !tabs.list().includes(peekTab)) hidePeek(); });
+
   // ---- page snapshot into a note (renderer/snapshot.js) ----
   const snapEl = byId('snap');
   const snapRect = byId('snap-rect');

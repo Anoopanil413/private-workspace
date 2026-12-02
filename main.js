@@ -761,6 +761,19 @@ ipcMain.handle('page:snapshot', async (event, { webContentsId, rect } = {}) => {
   }
 });
 
+// Tab preview on hover (renderer/tab-peek.js): a small picture of the tab on screen, kept
+// by the host page in memory. A tab that isn't on screen can't be captured (capturePage
+// never returns), hence the time limit.
+ipcMain.handle('page:thumb', async (event, webContentsId) => {
+  const page = pipPage(event, webContentsId);
+  if (!page || page.isCrashed() || page.isLoadingMainFrame()) return null;
+  const img = await withinMs(page.capturePage(), 1500, null);
+  if (!img || img.isEmpty()) return null;
+  const { width } = img.getSize();
+  const small = width > 320 ? img.resize({ width: 320, quality: 'good' }) : img;
+  return `data:image/jpeg;base64,${small.toJPEG(70).toString('base64')}`;
+});
+
 ipcMain.handle('page:pip-state', async (event, webContentsId) => {
   const page = pipPage(event, webContentsId);
   if (!page) return { allowed: false, inPip: false };

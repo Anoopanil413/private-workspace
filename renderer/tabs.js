@@ -117,7 +117,8 @@
 
     function paint(tab) {
       tab.labelEl.textContent = tabLabel(tab.title, tab.url);
-      tab.el.title = tab.labelEl.textContent;
+      // The hover card (renderer/tab-peek.js) shows the title, so no native tooltip on top.
+      tab.el.setAttribute('aria-label', tab.labelEl.textContent);
     }
 
     function paintGroup(g) {
