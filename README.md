@@ -313,6 +313,7 @@ file picker, which is also hidden.
 | Window titles in the taskbar and Alt+Tab | Every window, including pages' pop-ups, keeps the title "Private Workspace" | Unit-tested (`lockTitle`) |
 | Picture-in-picture video | The small floating video window is created by this process, so `native-guard.js` protects it like the other windows. Picture-in-picture is only offered while that protection runs. The panic key hides it (natively, so a hung page or a video inside a frame can't keep it on screen) and brings it back with the rest | Windows reports it protected; hidden by the panic key (smoke test) |
 | Someone walks up / you need it gone now | Panic key **Ctrl+Shift+H** hides every window (also from the taskbar and Alt+Tab), from any app; press again to restore. Launching the app again also brings it back (only one copy ever runs, so two copies can't overwrite each other's notes) | Unit-tested (`createPanic`) |
+| Hands not on the keyboard | **Hide corner** (◰ in the top bar, off by default): pick a screen corner, and moving the mouse into it hides everything like the panic key, from any app. The cursor has to stay there a moment (just passing through doesn't count), and only a corner the mouse stops at counts (not one where another display carries on). It only hides; **Ctrl+Shift+H** brings everything back. The choice is saved encrypted in `hot-corner.enc` | Unit-tested (`lib/hot-corner.js`); smoke test moving the real cursor |
 
 ## Limits
 

@@ -28,6 +28,15 @@
   .hint { color: var(--muted); font-size: 12px; }
   .blur-toggle { font-size: 12px; padding: 4px 10px; color: var(--muted); }
   .blur-toggle[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-dim); }
+  /* hide with a mouse corner (renderer/hot-corner-ui.js) */
+  .corner-wrap { position: relative; }
+  .corner-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 270px; display: flex; flex-direction: column;
+                gap: 2px; padding: 10px; background: var(--bar); border: 1px solid var(--line); border-radius: 10px;
+                box-shadow: 0 10px 30px rgba(0,0,0,.4); font-size: 13px; }
+  .corner-pop[hidden] { display: none; }
+  .corner-pop b { margin-bottom: 4px; }
+  .corner-pop .cl-row[aria-checked="true"] { color: var(--accent); }
+  .corner-pop .ab-sub { color: var(--muted); font-size: 12px; margin-top: 6px; }
   /* Blur when away: everything but the status strip, web pages included. */
   body.privacy-blur > *:not(.status):not(script) { filter: blur(14px); pointer-events: none; user-select: none; }
   body.privacy-blur::after { content: "Hidden while you're in another app"; position: fixed; left: 50%; top: 50%;
@@ -359,6 +368,10 @@
     <span class="spacer"></span>
     <span class="hint"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> hides everything</span>
     <button id="blur-toggle" class="blur-toggle" aria-pressed="true">◐ Blur when away</button>
+    <span class="corner-wrap">
+      <button id="corner-btn" class="blur-toggle" aria-pressed="false">◰ Hide corner: off</button>
+      <div id="corner-pop" class="corner-pop" role="menu" aria-label="Hide corner" hidden></div>
+    </span>
     <button id="toggle">Turn off</button>
   </div>
   <div class="banner" id="banner">
@@ -537,6 +550,7 @@
 <script src="renderer/adblock-ui.js"></script>
 <script src="renderer/dark-ui.js"></script>
 <script src="renderer/blur.js"></script>
+<script src="renderer/hot-corner-ui.js"></script>
 <script src="renderer/side-notes.js"></script>
 <script src="renderer/fullscreen.js"></script>
 <script src="renderer/clip.js"></script>

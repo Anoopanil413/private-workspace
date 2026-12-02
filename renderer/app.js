@@ -38,6 +38,14 @@
     onWindowFocus: window.workspace.onWindowFocus,
   });
 
+  // ---- hide with a mouse corner (renderer/hot-corner-ui.js) ----
+  PWHotCornerUI.createCornerSetting({
+    button: document.getElementById('corner-btn'),
+    pop: document.getElementById('corner-pop'),
+    api: window.workspace.corner,
+    notify: (text) => showNotice(text),
+  });
+
   // ---- browser (tabs) ----
   const HOME = 'https://duckduckgo.com';
   const url = document.getElementById('url');
