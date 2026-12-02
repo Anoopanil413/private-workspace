@@ -119,3 +119,21 @@ test('a window shown while hidden (the quick note) is hidden by the next press, 
   assert.equal(main.visible, true);
   assert.equal(quick.visible, true);
 });
+
+test('hide: hides like the panic key and never shows anything', () => {
+  const main = fakeWindow();
+  const panic = createPanic(() => [main, quick]);
+  const quick = fakeWindow({ visible: false });
+  assert.equal(panic.hide(), true);
+  assert.equal(main.visible, false);
+  assert.equal(panic.hide(), true); // already hidden: nothing comes back
+  assert.equal(main.visible, false);
+  quick.show(); // opened on purpose while hidden
+  panic.hide();
+  assert.equal(quick.visible, false);
+  assert.equal(main.visible, false);
+  // The panic key still brings everything back.
+  assert.equal(panic.toggle(), false);
+  assert.equal(main.visible, true);
+  assert.equal(quick.visible, true);
+});
