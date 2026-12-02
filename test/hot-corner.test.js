@@ -70,3 +70,12 @@ test('validateCorner: the saved corner, anything else is off', () => {
   assert.deepEqual(validateCorner(null), { version: 1, corner: null });
   assert.deepEqual(CORNERS, ['top-left', 'top-right', 'bottom-left', 'bottom-right']);
 });
+
+test('createCornerTrigger: already in the corner when turned on, it must leave first', () => {
+  const t = createCornerTrigger({ dwellMs: 100, inCornerNow: true });
+  assert.equal(t.update(true, 0), false);
+  assert.equal(t.update(true, 500), false);
+  assert.equal(t.update(false, 600), false);
+  assert.equal(t.update(true, 700), false);
+  assert.equal(t.update(true, 800), true);
+});

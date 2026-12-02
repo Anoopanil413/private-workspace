@@ -8,6 +8,7 @@ const path = require('path');
 const nativeGuard = require('./native-guard');
 const { lockTitle, popupOptions: privatePopupOptions } = require('./lib/window-privacy');
 const { createPanic } = require('./lib/panic');
+const { cornerAt, createCornerTrigger, validateCorner } = require('./lib/hot-corner');
 const { createNotesStore } = require('./lib/notes-store');
 const { createSecureStore } = require('./lib/secure-store');
 const { validateSession, emptySession } = require('./renderer/session');
@@ -873,6 +874,53 @@ ipcMain.handle('groups:save', async (event, data) => {
   } catch (err) {
     return { ok: false, error: err.message };
   }
+});
+
+// ---- hide with a mouse corner (lib/hot-corner.js) ----
+// While a corner is chosen, the cursor is read every 50 ms (in any app). Staying 100 ms in
+// that corner hides everything like the panic key; it never shows anything.
+const cornerStore = createSecureStore({
+  file: path.join(app.getPath('userData'), 'hot-corner.enc'),
+  cipher: dpapi,
+  validate: validateCorner,
+  empty: () => validateCorner(null),
+});
+let hotCorner = null;
+let cornerTimer = null;
+function watchCorner(corner) {
+  hotCorner = corner;
+  clearInterval(cornerTimer);
+  cornerTimer = null;
+  if (!corner) return;
+  const inCornerNow = cornerAt(screen.getCursorScreenPoint(), screen.getAllDisplays(), corner);
+  const trigger = createCornerTrigger({ dwellMs: 100, inCornerNow });
+  cornerTimer = setInterval(() => {
+    const inCorner = cornerAt(screen.getCursorScreenPoint(), screen.getAllDisplays(), hotCorner);
+    if (trigger.update(inCorner, Date.now())) panic.hide();
+  }, 50);
+}
+const cornerReady = app.whenReady()
+  .then(() => cornerStore.load())
+  .then((data) => watchCorner(data.corner), () => watchCorner(null));
+app.on('will-quit', () => watchCorner(null));
+
+ipcMain.handle('corner:get', async (event) => {
+  if (event.sender !== mainWin?.webContents) return null;
+  await cornerReady;
+  return hotCorner;
+});
+ipcMain.handle('corner:set', async (event, corner) => {
+  if (event.sender !== mainWin?.webContents) return { ok: false, error: 'Not allowed' };
+  const data = validateCorner({ version: 1, corner });
+  if (data.corner !== corner && corner !== null) return { ok: false, error: 'Unknown corner' };
+  await cornerReady; // the saved setting is loaded first, so it can't overwrite this one
+  try {
+    await cornerStore.save(data);
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+  watchCorner(data.corner);
+  return { ok: true, corner: data.corner };
 });
 
 ipcMain.handle('notes:load', (event) => {
