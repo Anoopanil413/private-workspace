@@ -54,7 +54,7 @@ test('markdownFileName: safe on Windows, short, and never a name already used', 
   assert.equal(markdownFileName('Plan: Q1/Q2 <draft>?', used), 'Plan Q1Q2 draft.md');
   assert.equal(markdownFileName('Plan: Q1/Q2 <draft>?', used), 'Plan Q1Q2 draft (2).md');
   assert.equal(markdownFileName('plan q1q2 DRAFT', used), 'plan q1q2 DRAFT (3).md'); // Windows ignores case
-  assert.equal(markdownFileName('CON', used), 'CON_.md');
+  assert.equal(markdownFileName('CON', used), '_CON.md');
   assert.equal(markdownFileName('  ...  ', used), 'Untitled.md');
   assert.equal(markdownFileName('x'.repeat(200), used).length, 80 + 3);
   assert.equal(markdownFileName('ends with dot.', used), 'ends with dot.md');
@@ -76,4 +76,63 @@ test('notesToMarkdown: one file per note with its last change, pictures as files
   assert.equal(files[0].updated, Date.UTC(2026, 11, 2, 9, 5));
   assert.equal(files[1].text, '---\nupdated: 2026-11-01T00:00:00.000Z\n---\n\n# Old note\n- item\n');
   assert.deepEqual(images.map((i) => [i.name, i.bytes.length]), [['visa-photo-1.png', 4]]);
+});
+
+test('htmlToMarkdown: empty marks and marks around line breaks stay valid', () => {
+  assert.equal(htmlToMarkdown('<p><b><br></b></p><p>x</p>'), 'x\n');
+  assert.equal(htmlToMarkdown('<p>a<b></b>b</p>'), 'ab\n');
+  assert.equal(htmlToMarkdown('<p><i><b></b></i>c</p>'), 'c\n');
+  assert.equal(htmlToMarkdown('<p><b>one<br></b>two</p>'), '**one**\\\ntwo\n');
+  assert.equal(htmlToMarkdown('<p>a<i><br>b</i></p>'), 'a\\\n*b*\n');
+  assert.equal(htmlToMarkdown('<p>x<b><i> y</i></b>z</p>'), 'x ***y***z\n');
+});
+
+test('htmlToMarkdown: code with backticks gets a longer fence; empty code is dropped', () => {
+  assert.equal(htmlToMarkdown('<p><code>a`b</code></p>'), '``a`b``\n');
+  assert.equal(htmlToMarkdown('<p><code>`x</code></p>'), '`` `x ``\n');
+  assert.equal(htmlToMarkdown('<p>a<code></code>b</p>'), 'ab\n');
+  assert.equal(htmlToMarkdown('<pre>```\ncode\n```</pre>'), '````\n```\ncode\n```\n````\n');
+});
+
+test('htmlToMarkdown: lines that Markdown would read as rules, headings, lists or entities stay text', () => {
+  assert.equal(htmlToMarkdown('<p>---</p>'), '\\---\n');
+  assert.equal(htmlToMarkdown('<p>Title<br>===</p>'), 'Title\\\n\\===\n');
+  assert.equal(htmlToMarkdown('<p>-</p><p>+</p><p>1.</p>'), '\\-\n\n\\+\n\n1\\.\n');
+  assert.equal(htmlToMarkdown('<p>&amp;copy; and &amp;#169;</p>'), '&amp;copy; and &amp;#169;\n');
+});
+
+test('htmlToMarkdown: odd input never throws; picture alt text kept, a ">" inside it is fine', () => {
+  assert.equal(htmlToMarkdown('<p>&#99999999; ok</p>'), '&amp;#99999999; ok\n');
+  assert.equal(htmlToMarkdown('<p><img alt="a>b" src="data:image/png;base64,AA"></p>', { onImage: () => 'images/p-1.png' }), '![a\\>b](images/p-1.png)\n');
+});
+
+test('htmlToMarkdown: paragraphs inside a list item stay in that item', () => {
+  assert.equal(htmlToMarkdown('<ul><li><p>a</p><p>b</p></li><li>c</li></ul>'), '- a\\\n  b\n- c\n');
+});
+
+test('markdownFileName: Windows device names are refused even with an extension or dots', () => {
+  const used = new Set();
+  for (const t of ['con.txt', 'Aux. tasks', 'nul .txt', 'COM1', 'com¹', 'CONIN$', 'lpt9.notes']) {
+    const name = markdownFileName(t, used);
+    assert.match(name, /^_/, `${t} -> ${name}`);
+  }
+  assert.equal(markdownFileName('com0', used), 'com0.md');
+  assert.equal(markdownFileName('Console', used), 'Console.md');
+});
+
+test('notesToMarkdown: picture names never collide between notes; a bad date leaves the front matter out', () => {
+  const pic = `data:image/png;base64,${Buffer.from([1, 2]).toString('base64')}`;
+  const data = { version: 1, notes: [
+    { id: '1', format: 'html', updated: 1, body: `<p>Plan!</p><p><img src="${pic}"></p>` },
+    { id: '2', format: 'html', updated: 2, body: `<p>Plan?</p><p><img src="${pic}"></p>` },
+    { id: '3', format: 'html', updated: 3, body: `<p>Встреча</p><p><img src="${pic}"></p>` },
+    { id: '4', format: 'html', updated: 4, body: `<p>会议</p><p><img src="${pic}"></p>` },
+    { id: '5', format: 'html', updated: 9e20, body: '<p>Far future</p>' },
+  ] };
+  const { files, images } = notesToMarkdown(data);
+  const names = images.map((i) => i.name);
+  assert.equal(new Set(names).size, 4, names.join(', '));
+  const links = files.slice(0, 4).map((f) => /\]\(images\/([^)]+)\)/.exec(f.text)[1]);
+  assert.deepEqual(links, names);
+  assert.equal(files[4].text, 'Far future\n');
 });

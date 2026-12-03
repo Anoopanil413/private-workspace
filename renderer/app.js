@@ -1151,6 +1151,7 @@
   // Installing on its own while nobody uses the workspace (main.js maybeAutoInstall):
   // the last note edit and the open tabs are saved first.
   window.workspace.onUpdateAutoInstall(async () => {
+    await restored; // never save a half-restored tab list over the saved one
     await notesUI.flush();
     saveSessionNow();
   });

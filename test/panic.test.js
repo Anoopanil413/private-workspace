@@ -168,3 +168,12 @@ test('startHidden: a window that starts hidden (login start) is shown by the pan
   p2.reveal();
   assert.equal(other.visible, true);
 });
+
+test('startHidden: native windows from pages are held hidden too (onHide), as after the panic key', () => {
+  const main = fakeWindow({ visible: false });
+  const seen = [];
+  const panic = createPanic(() => [main], { onHide: () => seen.push('hide'), onShow: () => seen.push('show') });
+  panic.startHidden(main);
+  panic.toggle();
+  assert.deepEqual(seen, ['hide', 'show']);
+});

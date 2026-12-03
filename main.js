@@ -10,7 +10,7 @@ const { lockTitle, popupOptions: privatePopupOptions } = require('./lib/window-p
 const { createPanic } = require('./lib/panic');
 const { cornerAt, createCornerTrigger, validateCorner } = require('./lib/hot-corner');
 const cursor = require('./lib/cursor');
-const { HIDDEN_ARG, loginItem, startsHidden, shouldTurnOnFirstRun } = require('./lib/autostart');
+const { HIDDEN_ARG, loginItem, isEnabled, startsHidden, shouldTurnOnFirstRun } = require('./lib/autostart');
 const { createNotesStore } = require('./lib/notes-store');
 const { createSecureStore } = require('./lib/secure-store');
 const { validateSession, emptySession } = require('./renderer/session');
@@ -18,7 +18,7 @@ const {
   validateDarkPrefs, darkModeFor, cdpCommandsFor, setSiteMode, setDefaultMode, emptyDarkPrefs, hostOf: darkHostOf,
 } = require('./lib/dark-mode');
 const { userDataToUse } = require('./lib/paths');
-const { createUpdater, shouldInstallNow, nextAttempt, planResume } = require('./lib/updater');
+const { createUpdater, shouldInstallNow, nextAttempt, planResume, UPDATED_ARG } = require('./lib/updater');
 
 // Keep the data in %APPDATA%\private-workspace (see lib/paths.js), before anything
 // reads it: notes, tabs, settings and the single-instance lock.
@@ -214,6 +214,8 @@ app.on('web-contents-created', (_e, contents) => {
     guardPageWindows(contents);
     forwardBrowserShortcuts(contents, type);
     if (type === 'webview') {
+      // A restored page can't play sound from a workspace nobody has seen yet.
+      if (startedHidden && !everShown) { contents.setAudioMuted(true); mutedAtStart.add(contents); }
       tellScrolls(contents);
       watchTabMedia(contents);
       watchTabPerms(contents);
@@ -610,11 +612,15 @@ function setupSession() {
 // Started by Windows at login (lib/autostart.js): the window starts hidden, as after the
 // panic key. Only the first window; a window made later (macOS activate) shows.
 let launchHidden = startsHidden(process.argv);
+let launchMinimized = false; // restarted by an update while it was minimized
 let startedHidden = false; // this run began hidden (login start, or resuming after an update)
 let everShown = false; // the workspace has been on screen in this run
+const mutedAtStart = new Set(); // pages muted while a hidden start was never shown (autoplay)
 function createWindow() {
-  const hiddenStart = launchHidden;
+  const hiddenStart = launchHidden || launchMinimized;
+  const minimizedStart = launchMinimized && !launchHidden;
   launchHidden = false;
+  launchMinimized = false;
   if (!mainWin) startedHidden = hiddenStart;
   if (!hiddenStart) everShown = true;
   mainWin = new BrowserWindow({
@@ -634,8 +640,13 @@ function createWindow() {
       sandbox: true,
     },
   });
-  if (hiddenStart) panic.startHidden(mainWin);
-  mainWin.on('show', () => { everShown = true; });
+  if (hiddenStart && !minimizedStart) panic.startHidden(mainWin);
+  if (minimizedStart) mainWin.minimize(); // in the taskbar, not in front
+  mainWin.on('show', () => {
+    everShown = true;
+    for (const c of mutedAtStart) if (!c.isDestroyed()) c.setAudioMuted(false);
+    mutedAtStart.clear();
+  });
   // `npm run preview` shows the feature-preview mock-ups instead of the workspace.
   const page = process.argv.includes('--preview') ? 'preview.html' : 'index.html';
   mainWin.loadFile(path.join(__dirname, page));
@@ -1013,7 +1024,9 @@ ipcMain.handle('notes:export', async (event, { kind, password } = {}) => {
   if (kind !== 'pwnotes' && kind !== 'txt' && kind !== 'md') return { ok: false, code: 'BAD_KIND' };
   try {
     await notesStore.whenIdle();
-    const { data } = await notesStore.load();
+    // read() throws when the notes can't be read (load() would move the file aside and
+    // hand back an empty list, which would export as "0 notes").
+    const data = await notesStore.read();
     if (kind === 'md') return await exportMarkdown(data);
     const bytes = kind === 'pwnotes'
       ? await notesExport.encryptExport(data, password)
@@ -1171,24 +1184,38 @@ ipcMain.handle('backup:off', async (event) => {
 
 // Markdown: a folder with one .md per note (lib/notes-markdown.js) and images/, for use in
 // other apps. Each file's modified time is its note's last change.
+let markdownExporting = false;
 async function exportMarkdown(data) {
+  if (markdownExporting) return { ok: false, error: 'An export is already running.' };
+  markdownExporting = true;
   const dir = path.join(app.getPath('downloads'), 'Private Workspace');
-  const stem = `notes-${new Date().toISOString().slice(0, 10)}-markdown`;
+  const d = new Date();
+  const stem = `notes-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-markdown`;
   let folder = path.join(dir, stem);
-  for (let k = 2; await fs.promises.stat(folder).then(() => true, () => false); k++) folder = path.join(dir, `${stem} (${k})`);
-  const { files, images } = notesToMarkdown(data);
-  await fs.promises.mkdir(folder, { recursive: true });
-  for (const f of files) {
-    const file = path.join(folder, f.name);
-    await fs.promises.writeFile(file, f.text, 'utf8');
-    const when = new Date(f.updated);
-    await fs.promises.utimes(file, when, when).catch(() => {});
+  try {
+    for (let k = 2; await fs.promises.stat(folder).then(() => true, () => false); k++) folder = path.join(dir, `${stem} (${k})`);
+    const { files, images } = notesToMarkdown(data);
+    await fs.promises.mkdir(folder, { recursive: true });
+    try {
+      for (const f of files) {
+        const file = path.join(folder, f.name);
+        await fs.promises.writeFile(file, f.text, 'utf8');
+        const when = new Date(f.updated);
+        if (Number.isFinite(when.getTime())) await fs.promises.utimes(file, when, when).catch(() => {});
+      }
+      if (images.length) {
+        await fs.promises.mkdir(path.join(folder, 'images'), { recursive: true });
+        for (const img of images) await fs.promises.writeFile(path.join(folder, 'images', img.name), img.bytes);
+      }
+    } catch (err) {
+      await fs.promises.rm(folder, { recursive: true, force: true }).catch(() => {}); // no half export left behind
+      throw err;
+    }
+    data = { notes: files }; // for the count below
+  } finally {
+    markdownExporting = false;
   }
-  if (images.length) {
-    await fs.promises.mkdir(path.join(folder, 'images'), { recursive: true });
-    for (const img of images) await fs.promises.writeFile(path.join(folder, 'images', img.name), img.bytes);
-  }
-  notifyHost(`Exported ${files.length} notes as Markdown to Downloads\\Private Workspace\\${path.basename(folder)}. `
+  notifyHost(`Exported ${data.notes.length} notes as Markdown to Downloads\\Private Workspace\\${path.basename(folder)}. `
     + 'These files are NOT encrypted, and opening them in another app is visible to capture.');
   return { ok: true, file: folder };
 }
@@ -1308,7 +1335,9 @@ const isFirstInstance = app.requestSingleInstanceLock();
 if (!isFirstInstance) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_e, argv) => {
+    // The login entry firing while the app already runs (started by hand) changes nothing.
+    if (startsHidden(argv)) return;
     panic.reveal();
     if (!mainWin || mainWin.isDestroyed()) return;
     if (mainWin.isMinimized()) mainWin.restore();
@@ -1356,8 +1385,7 @@ app.whenReady().then(() => {
 const AUTOSTART_MARKER = () => path.join(app.getPath('userData'), 'autostart-default-set');
 function autostartState() {
   if (!app.isPackaged) return { available: false, enabled: false };
-  const { openAtLogin } = app.getLoginItemSettings({ path: process.execPath, args: [HIDDEN_ARG] });
-  return { available: true, enabled: !!openAtLogin };
+  return { available: true, enabled: isEnabled(app.getLoginItemSettings({ path: process.execPath, args: [HIDDEN_ARG] })) };
 }
 function setAutostart(on) {
   app.setLoginItemSettings(loginItem(on, process.execPath));
@@ -1365,7 +1393,13 @@ function setAutostart(on) {
 }
 function setupAutostart() {
   if (!shouldTurnOnFirstRun({ isPackaged: app.isPackaged, markerExists: fs.existsSync(AUTOSTART_MARKER()) })) return;
-  try { setAutostart(true); } catch (err) { console.error('start with Windows:', err); }
+  try {
+    setAutostart(true);
+    mainWin?.webContents.once('did-finish-load', () => notifyHost(
+      'Start with Windows is on: the workspace starts hidden with Windows (Ctrl+Shift+H shows it). Turn it off with ⏻ in the top bar.'));
+  } catch (err) {
+    console.error('start with Windows:', err);
+  }
 }
 ipcMain.handle('autostart:get', (event) => (event.sender === mainWin?.webContents ? autostartState() : null));
 ipcMain.handle('autostart:set', (event, on) => {
@@ -1404,9 +1438,10 @@ function readResumeFile() {
   try { return JSON.parse(fs.readFileSync(RESUME_FILE(), 'utf8')); } catch { return null; }
 }
 function startResume() {
-  const plan = planResume(readResumeFile(), { now: Date.now(), currentVersion: app.getVersion() });
+  const plan = planResume(readResumeFile(), { currentVersion: app.getVersion(), relaunched: process.argv.includes(UPDATED_ARG) });
   if (!plan.keep) fs.promises.unlink(RESUME_FILE()).catch(() => {});
   if (plan.startHidden) launchHidden = true; // it was hidden when the update installed
+  if (plan.startMinimized) launchMinimized = true;
   return plan;
 }
 
@@ -1427,23 +1462,61 @@ function busyNow() {
   const media = [...mediaLive.values()].some((frames) => frames.size > 0);
   return audible || media || !!(quickWin && !quickWin.isDestroyed() && quickWin.isVisible());
 }
+function shownAndFocused() {
+  const w = BrowserWindow.getFocusedWindow();
+  return !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized();
+}
+function quietMoment() {
+  const state = {
+    startedHidden, everShown, busy: busyNow(),
+    // A minimized window can still report focus until another app is activated.
+    idleSeconds: powerMonitor.getSystemIdleTime(), focused: shownAndFocused(),
+    onScreen: mainWin.isVisible() && !mainWin.isMinimized(),
+  };
+  return { when: shouldInstallNow(state), hidden: panic.isHidden() || !everShown, minimized: mainWin.isMinimized() };
+}
+// The page saves its last note edit and the open tabs (as for "Restart now") and says when
+// it's done; at most 15 s for a page that doesn't answer.
+let flushSeq = 0;
+const flushWaits = new Map();
+ipcMain.on('update:flushed', (event, id) => {
+  const done = event.sender === mainWin?.webContents && flushWaits.get(id);
+  if (done) { flushWaits.delete(id); done(); }
+});
+function pageSaved() {
+  const id = ++flushSeq;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { flushWaits.delete(id); resolve(); }, 15000);
+    flushWaits.set(id, () => { clearTimeout(timer); resolve(); });
+    mainWin.webContents.send('update:auto-install', id);
+  });
+}
 async function maybeAutoInstall() {
   if (autoInstalling || !updater || !readyVersion || !mainWin || mainWin.isDestroyed()) return;
-  const when = shouldInstallNow({
-    startedHidden, everShown, busy: busyNow(),
-    idleSeconds: powerMonitor.getSystemIdleTime(), focused: !!BrowserWindow.getFocusedWindow(),
-  });
-  if (!when) return;
-  const record = nextAttempt(readResumeFile(), readyVersion, { hidden: panic.isHidden() || !everShown, now: Date.now() });
+  const before = quietMoment();
+  if (!before.when) return;
+  const record = nextAttempt(readResumeFile(), readyVersion, { hidden: before.hidden, minimized: before.minimized, now: Date.now() });
   if (!record) return; // tried twice already: it installs when the app closes
   autoInstalling = true;
-  await fs.promises.writeFile(RESUME_FILE(), JSON.stringify(record));
-  // The page saves its last note edit and the open tabs, as for "Restart now".
-  mainWin.webContents.send('update:auto-install');
-  await new Promise((r) => setTimeout(r, 3000));
-  await waitForSaves();
-  console.log(`[updater] installing ${readyVersion} (${when})`);
-  updater.install();
+  try {
+    await pageSaved();
+    await waitForSaves();
+    // Still nobody there, and still hidden or minimized as recorded? Else not now.
+    const now = mainWin && !mainWin.isDestroyed() ? quietMoment() : null;
+    if (!now || !now.when || now.hidden !== before.hidden || now.minimized !== before.minimized) {
+      autoInstalling = false;
+      return;
+    }
+    await fs.promises.writeFile(RESUME_FILE(), JSON.stringify(record));
+    console.log(`[updater] installing ${readyVersion} (${before.when})`);
+    updater.install();
+    // Still running a minute later: the install didn't start; a later quiet moment tries
+    // again (twice at most), else it installs when the app closes.
+    setTimeout(() => { autoInstalling = false; }, 60 * 1000).unref?.();
+  } catch (err) {
+    autoInstalling = false;
+    console.error('automatic update:', err);
+  }
 }
 
 // "Restart now": the installer closes this app, so everything is saved first. The page

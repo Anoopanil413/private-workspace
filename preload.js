@@ -16,7 +16,10 @@ contextBridge.exposeInMainWorld('workspace', {
     fn(String(msg && msg.text), { sticky: Boolean(msg && msg.sticky) })),
   onUpdateReady: (fn) => ipcRenderer.on('update:ready', (_e, msg) => fn({ version: String(msg && msg.version) })),
   installUpdate: () => ipcRenderer.invoke('update:install'),
-  onUpdateAutoInstall: (fn) => ipcRenderer.on('update:auto-install', () => fn()),
+  // fn saves; then the main process is told (it waits before installing).
+  onUpdateAutoInstall: (fn) => ipcRenderer.on('update:auto-install', async (_e, id) => {
+    try { await fn(); } finally { ipcRenderer.send('update:flushed', id); }
+  }),
   // Right-click menu picks: copy a link/image address, or an image from a page.
   copyText: (text) => ipcRenderer.invoke('page:copy-text', String(text)),
   copyImage: (webContentsId, x, y, src) => ipcRenderer.invoke('page:copy-image', { webContentsId, x, y, src: String(src || '') }),
