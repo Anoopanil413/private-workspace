@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const { ENGINES, engineById, resolve } = require('../renderer/search-engines');
 const { addressUrl, addressToUrl } = require('../renderer/tabs');
 
-test('ENGINES: five engines, each with a keyword, a search address and a home page', () => {
-  assert.deepEqual(ENGINES.map((e) => [e.id, e.keyword]), [
-    ['duckduckgo', 'd'], ['google', 'g'], ['bing', 'b'], ['brave', 'br'], ['startpage', 'sp'],
+test('ENGINES: five engines, each with whole-word keywords (as Chrome), a search address and a home page', () => {
+  assert.deepEqual(ENGINES.map((e) => [e.id, e.keywords]), [
+    ['duckduckgo', ['ddg', 'duckduckgo']], ['google', ['google']], ['bing', ['bing']], ['brave', ['brave']], ['startpage', ['startpage']],
   ]);
   for (const e of ENGINES) {
     assert.match(e.search, /^https:\/\/[^ ]+=$/);
@@ -28,14 +28,22 @@ test('resolve: words search with the chosen engine', () => {
 });
 
 test('resolve: a keyword and a space search once with that engine', () => {
-  assert.equal(resolve('g visa photo', 'duckduckgo').url, 'https://www.google.com/search?q=visa%20photo');
-  assert.equal(resolve('B  weather ', 'google').url, 'https://www.bing.com/search?q=weather');
-  assert.equal(resolve('br cats', 'google').engine.id, 'brave');
-  assert.equal(resolve('sp cats', 'google').engine.id, 'startpage');
-  assert.equal(resolve('d cats', 'google').engine.id, 'duckduckgo');
+  assert.equal(resolve('google visa photo', 'duckduckgo').url, 'https://www.google.com/search?q=visa%20photo');
+  assert.equal(resolve('Bing  weather ', 'google').url, 'https://www.bing.com/search?q=weather');
+  assert.equal(resolve('brave cats', 'google').engine.id, 'brave');
+  assert.equal(resolve('startpage cats', 'google').engine.id, 'startpage');
+  assert.equal(resolve('ddg cats', 'google').engine.id, 'duckduckgo');
+  assert.equal(resolve('duckduckgo cats', 'google').engine.id, 'duckduckgo');
   // Not a keyword: searched as typed with the chosen engine.
-  assert.equal(resolve('gx cats', 'google').url, 'https://www.google.com/search?q=gx%20cats');
-  assert.equal(resolve('g', 'bing').url, 'https://www.bing.com/search?q=g');
+  assert.equal(resolve('googles cats', 'bing').url, 'https://www.bing.com/search?q=googles%20cats');
+  assert.equal(resolve('google', 'bing').url, 'https://www.bing.com/search?q=google');
+});
+
+test('resolve: everyday searches that start with a letter or two are searched as typed', () => {
+  assert.equal(resolve('d day', 'google').url, 'https://www.google.com/search?q=d%20day');
+  assert.equal(resolve('sp 500', 'google').url, 'https://www.google.com/search?q=sp%20500');
+  assert.equal(resolve('b movie', 'bing').url, 'https://www.bing.com/search?q=b%20movie');
+  assert.equal(resolve('g string', 'duckduckgo').engine.id, 'duckduckgo');
 });
 
 test('resolve: addresses open as before, not searched', () => {
@@ -64,7 +72,7 @@ test('createEngineMenu: shows the engine, lists all five, and a pick is saved an
   const items = [...d.querySelectorAll('#p button')];
   assert.equal(items.length, 5);
   assert.match(items[1].textContent, /Google/);
-  assert.match(items[1].textContent, /g /); // the keyword is shown
+  assert.match(items[1].textContent, /google \+ space/); // the keyword is shown
   items[1].click();
   assert.deepEqual(picked, ['google']);
   assert.equal(menu.engineId(), 'google');

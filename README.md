@@ -177,8 +177,9 @@ even on a site you allowed. An embedded frame from another site counts as that o
 ## Search engine
 
 **🔍 DuckDuckGo ▾** left of the address bar picks the engine for searches: DuckDuckGo, Google, Bing, Brave Search or
-Startpage. When there are no tabs to restore, the first tab opens that engine's home page. To search once with another engine, type its keyword and a
-space first: `g visa photo` (Google), `b` (Bing), `d` (DuckDuckGo), `br` (Brave), `sp` (Startpage). The suggestion
+Startpage. When there are no tabs to restore, the first tab opens that engine's home page. To search once with another engine, type its name and a
+space first: `google visa photo`, `bing …`, `ddg …` (or `duckduckgo …`), `brave …`, `startpage …`. Whole names, as in
+Chrome, so everyday searches like "d day" or "sp 500" search as typed. The suggestion
 line says which engine will search. Addresses open as before.
 
 ## Automatic backups of your notes
