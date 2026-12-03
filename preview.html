@@ -561,15 +561,15 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="project" data-id="autostart" data-name="Start with Windows + tray">
+<article class="card" data-cat="project" data-id="autostart" data-name="Start with Windows">
   <div class="meta"><span class="tag project">Project</span><span class="effort">S</span></div>
-  <h3>Start with Windows and a tray icon</h3>
-  <p>Optionally start at login, minimised to the tray. Closing the window hides it to the tray instead of quitting the app.</p>
+  <h3>Start with Windows, hidden</h3>
+  <p>The installed app starts when Windows starts, hidden as if the panic key had been pressed: Ctrl+Shift+H or opening the app shows it. Updates install themselves while nobody is using it.</p>
   <div class="visual">
     <div class="win">
-      <div class="row"><span>Start with Windows</span><span class="sp"></span><span class="toggle on"></span></div>
-      <div class="row"><span>Start minimised to tray</span><span class="sp"></span><span class="toggle on"></span></div>
-      <div class="row"><span>Close button hides to tray</span><span class="sp"></span><span class="toggle"></span></div>
+      <div class="row"><span>⏻ Start with Windows</span><span class="sp"></span><span class="toggle on"></span></div>
+      <div class="row"><span>Starts hidden · Ctrl+Shift+H shows it</span></div>
+      <div class="row"><span>Updates install by themselves</span></div>
     </div>
     <div class="taskbar" style="margin-top:10px;justify-content:flex-end"><span class="tb-item" style="background:transparent;color:var(--muted)">^</span><span class="tb-item" style="outline:1px solid var(--accent)">🛡</span><span class="tb-item" style="background:transparent">10:42</span></div>
   </div>
@@ -1424,8 +1424,8 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<!-- ===================== NEW IDEAS (2026-12-03, round 7) ===================== -->
-<article class="card" data-cat="privacy" data-new data-rec data-id="file-vault" data-name="Encrypted file vault">
+<!-- ===================== IDEAS (2026-12-03, round 7) ===================== -->
+<article class="card" data-cat="privacy" data-rec data-id="file-vault" data-name="Encrypted file vault">
   <div class="meta"><span class="tag privacy">Privacy</span><span class="effort">M</span><span class="rec">★ Recommended</span></div>
   <h3>A vault for private files</h3>
   <p>Drop PDFs, photos and scans (an ID card, a payslip, an offer letter) into a Files tab. They're kept encrypted like your notes, open inside the app's protected window (never in another app that screen sharing could see) and can be saved back out when you need to send one.</p>
@@ -1442,7 +1442,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="privacy" data-new data-rec data-id="hide-on-lock" data-name="Hide when the PC locks">
+<article class="card" data-cat="privacy" data-rec data-id="hide-on-lock" data-name="Hide when the PC locks">
   <div class="meta"><span class="tag privacy">Privacy</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
   <h3>Hide when the PC locks or sleeps</h3>
   <p>When you lock the PC (Win+L), it sleeps, or someone else signs in, the workspace hides itself like the panic key. After you unlock it stays hidden until you press Ctrl+Shift+H, so nobody walks up to an unlocked PC and finds it open. Off by default.</p>
@@ -1457,7 +1457,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="notes" data-new data-rec data-id="restore-backup" data-name="Restore from a backup">
+<article class="card" data-cat="notes" data-rec data-id="restore-backup" data-name="Restore from a backup">
   <div class="meta"><span class="tag notes">Notes</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
   <h3>Restore from a backup in two clicks</h3>
   <p>The Backups dialog lists your daily backups with their date and number of notes. Pick one, type the password, and see what it holds; bring back everything or only the notes you lost. Nothing you have now is overwritten.</p>
@@ -1474,7 +1474,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="notes" data-new data-id="snippets" data-name="Text snippets">
+<article class="card" data-cat="notes" data-id="snippets" data-name="Text snippets">
   <div class="meta"><span class="tag notes">Notes</span><span class="effort">S</span></div>
   <h3>Text snippets you type in a flash</h3>
   <p>Save bits you type again and again (your address, a reference number, a polite reply) once. Type <code>;addr</code> in any form on a page or in a note and it turns into the full text. Kept encrypted with your notes, never sent anywhere.</p>
@@ -1490,7 +1490,7 @@ a91ff0c3d7e25b68…
   <label class="pick"><input type="checkbox"> Build this</label>
 </article>
 
-<article class="card" data-cat="browser" data-new data-id="find-all-tabs" data-name="Find in all tabs">
+<article class="card" data-cat="browser" data-id="find-all-tabs" data-name="Find in all tabs">
   <div class="meta"><span class="tag browser">Browser</span><span class="effort">M</span></div>
   <h3>Find text in all open tabs</h3>
   <p>Ctrl+Shift+F searches the text of every open tab at once ("that tab with the booking number…") and lists the matches with a line around each. Click one to jump to that tab with the word highlighted. Only loaded tabs are searched; nothing leaves the app.</p>
@@ -1500,6 +1500,84 @@ a91ff0c3d7e25b68…
         <span class="btn" style="display:block;text-align:left">🔎 88213</span>
         <div class="row">✉ Inbox<span class="sp"></span><small style="color:var(--muted)">…booking <b style="color:var(--accent)">88213</b> is confirmed…</small></div>
         <div class="row">🏨 Hotel<span class="sp"></span><small style="color:var(--muted)">…reference <b style="color:var(--accent)">88213</b>, check-in…</small></div>
+      </div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<!-- ===================== NEW IDEAS (2026-12-03, round 8) ===================== -->
+<article class="card" data-cat="privacy" data-new data-rec data-id="tray-icon" data-name="Tray icon">
+  <div class="meta"><span class="tag privacy">Privacy</span><span class="effort">S</span><span class="rec">★ Recommended</span></div>
+  <h3>A quiet tray icon</h3>
+  <p>Now that the app runs from boot, a small plain icon by the clock shows it's there. Click to show or hide the workspace; right-click for Quick note, Hide everything and Quit. Closing the window hides it to the tray instead of quitting. The icon can be turned off.</p>
+  <div class="visual">
+    <div class="win" style="position:relative;min-height:175px">
+      <div style="position:absolute;right:12px;bottom:36px;width:170px;padding:6px;border-radius:8px;background:var(--bar);border:1px solid var(--line);font-size:12px;box-shadow:0 8px 20px rgba(0,0,0,.4)">
+        <div class="row">Show workspace</div><div class="row">📝 Quick note</div><div class="row">🙈 Hide everything</div><div class="row" style="color:var(--muted)">Quit</div>
+      </div>
+      <div class="taskbar" style="position:absolute;left:0;right:0;bottom:0;justify-content:flex-end"><span class="tb-item" style="background:transparent;color:var(--muted)">^</span><span class="tb-item" style="outline:1px solid var(--accent)">◆</span><span class="tb-item" style="background:transparent">10:42</span></div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="notes" data-new data-rec data-id="notes-sync" data-name="Sync notes between PCs">
+  <div class="meta"><span class="tag notes">Notes</span><span class="effort">M</span><span class="rec">★ Recommended</span></div>
+  <h3>Your notes on two PCs, encrypted</h3>
+  <p>Point two PCs (work and home) at the same OneDrive or USB folder and set one password. Each PC writes its changes there encrypted and picks up the other's, note by note; if both changed the same note, both versions are kept. OneDrive only ever sees encrypted files.</p>
+  <div class="visual ba">
+    <figure><figcaption>Work PC</figcaption>
+      <div class="win"><div style="padding:8px;font-size:11px;line-height:1.6">📝 Call notes <small style="color:var(--muted)">edited 10:02</small><br>📝 Move house</div></div>
+    </figure>
+    <figure class="after"><figcaption>Home PC, a minute later</figcaption>
+      <div class="win"><div style="padding:8px;font-size:11px;line-height:1.6">📝 Call notes <small style="color:var(--accent)">synced 10:03</small><br>📝 Move house</div></div>
+    </figure>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="notes" data-new data-id="note-links" data-name="Links between notes">
+  <div class="meta"><span class="tag notes">Notes</span><span class="effort">M</span></div>
+  <h3>Links between notes</h3>
+  <p>Type <code>[[</code> and pick a note to link it ("see [[Visa photo rules]]"). Click the link to open that note; each note lists the notes that link to it at the bottom. Markdown export keeps them as <code>[[links]]</code>, which Obsidian understands.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-page" style="background:var(--bg);color:var(--text);padding:10px;font-size:12px;line-height:1.7">
+        Book the appointment, see <span style="color:var(--accent);text-decoration:underline">Visa photo rules</span> first.
+        <div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line);color:var(--muted);font-size:11px">Linked from: Move house · Call notes</div>
+      </div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="privacy" data-new data-id="clipboard-history" data-name="Private clipboard history">
+  <div class="meta"><span class="tag privacy">Privacy</span><span class="effort">S</span></div>
+  <h3>A private clipboard history</h3>
+  <p>The last 20 things you copied inside the workspace stay in a list (Ctrl+Shift+V in a text box shows it), kept in memory only and gone when the app closes or the panic key is pressed. Windows' own clipboard history never sees them.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-page" style="background:var(--bg);color:var(--text);padding:10px;font-size:12px">
+        <b>📋 Copied</b>
+        <div class="row">Ref 88213<span class="sp"></span><small style="color:var(--muted)">1 min</small></div>
+        <div class="row">12 Rose Lane, Flat 4B…<span class="sp"></span><small style="color:var(--muted)">5 min</small></div>
+        <div class="row">https://gov.example/visa…<span class="sp"></span><small style="color:var(--muted)">12 min</small></div>
+      </div>
+    </div>
+  </div>
+  <label class="pick"><input type="checkbox"> Build this</label>
+</article>
+
+<article class="card" data-cat="browser" data-new data-id="link-folders" data-name="Folders for quick-open links">
+  <div class="meta"><span class="tag browser">Browser</span><span class="effort">S</span></div>
+  <h3>Folders for quick-open links</h3>
+  <p>Group quick-open links into folders on the bar ("Job hunt ▾", "Bills ▾"); a folder opens as a small menu, or all its links at once as a tab group. Drag links in and out of folders.</p>
+  <div class="visual">
+    <div class="win">
+      <div class="w-nav" style="gap:6px"><span class="btn">✉ Gmail</span><span class="btn">📁 Job hunt ▾</span><span class="btn">📁 Bills ▾</span></div>
+      <div class="w-page" style="background:var(--bg);color:var(--text);padding:8px 10px;font-size:12px">
+        <div class="row">LinkedIn</div><div class="row">Indeed</div><div class="row" style="color:var(--accent)">Open all 3 as a group</div>
       </div>
     </div>
   </div>
