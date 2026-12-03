@@ -46,6 +46,13 @@
     notify: (text) => showNotice(text),
   });
 
+  // ---- start with Windows (renderer/autostart-ui.js) ----
+  PWAutostartUI.createAutostartToggle({
+    button: document.getElementById('autostart-btn'),
+    api: window.workspace.autostart,
+    notify: (text) => showNotice(text),
+  });
+
   // ---- browser (tabs) ----
   const HOME = 'https://duckduckgo.com';
   const url = document.getElementById('url');

@@ -149,3 +149,22 @@ test('hide never brings anything back and runs onHide only when it hides', () =>
   assert.equal(main.visible, false);
   assert.equal(panic.isHidden(), true);
 });
+
+test('startHidden: a window that starts hidden (login start) is shown by the panic key and by reveal', () => {
+  const main = fakeWindow({ visible: false });
+  const seen = [];
+  const panic = createPanic(() => [main], { onShow: () => seen.push('show') });
+  panic.startHidden(main);
+  assert.equal(panic.isHidden(), true);
+  assert.equal(main.visible, false);
+  panic.hide(); // the corner while hidden: still nothing shown
+  assert.equal(main.visible, false);
+  assert.equal(panic.toggle(), false);
+  assert.equal(main.visible, true);
+  assert.deepEqual(seen, ['show']);
+  const other = fakeWindow({ visible: false });
+  const p2 = createPanic(() => [other]);
+  p2.startHidden(other);
+  p2.reveal();
+  assert.equal(other.visible, true);
+});

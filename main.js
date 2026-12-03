@@ -10,6 +10,7 @@ const { lockTitle, popupOptions: privatePopupOptions } = require('./lib/window-p
 const { createPanic } = require('./lib/panic');
 const { cornerAt, createCornerTrigger, validateCorner } = require('./lib/hot-corner');
 const cursor = require('./lib/cursor');
+const { HIDDEN_ARG, loginItem, startsHidden, shouldTurnOnFirstRun } = require('./lib/autostart');
 const { createNotesStore } = require('./lib/notes-store');
 const { createSecureStore } = require('./lib/secure-store');
 const { validateSession, emptySession } = require('./renderer/session');
@@ -606,8 +607,14 @@ function setupSession() {
   }, (err) => notifyWhenReady(`Ad blocking is off: ${err.message}`));
 }
 
+// Started by Windows at login (lib/autostart.js): the window starts hidden, as after the
+// panic key. Only the first window; a window made later (macOS activate) shows.
+let launchHidden = startsHidden(process.argv);
 function createWindow() {
+  const hiddenStart = launchHidden;
+  launchHidden = false;
   mainWin = new BrowserWindow({
+    show: !hiddenStart,
     width: 1100,
     height: 760,
     minWidth: 640,
@@ -623,6 +630,7 @@ function createWindow() {
       sandbox: true,
     },
   });
+  if (hiddenStart) panic.startHidden(mainWin);
   // `npm run preview` shows the feature-preview mock-ups instead of the workspace.
   const page = process.argv.includes('--preview') ? 'preview.html' : 'index.html';
   mainWin.loadFile(path.join(__dirname, page));
@@ -1311,6 +1319,7 @@ app.whenReady().then(() => {
   setupSession();
   const guarded = nativeGuard.start();
   createWindow();
+  setupAutostart();
   if (!guarded && process.platform === 'win32') {
     mainWin.webContents.once('did-finish-load', () => notifyHost(
       'Warning: pop-up protection failed to start. Dropdowns, dialogs and file pickers may be visible to screen capture.',
@@ -1328,6 +1337,30 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
   startUpdater();
+});
+
+// ---- start with Windows (lib/autostart.js, renderer/autostart-ui.js) ----
+// Installed app only: a development run would register electron.exe.
+const AUTOSTART_MARKER = () => path.join(app.getPath('userData'), 'autostart-default-set');
+function autostartState() {
+  if (!app.isPackaged) return { available: false, enabled: false };
+  const { openAtLogin } = app.getLoginItemSettings({ path: process.execPath, args: [HIDDEN_ARG] });
+  return { available: true, enabled: !!openAtLogin };
+}
+function setAutostart(on) {
+  app.setLoginItemSettings(loginItem(on, process.execPath));
+  try { fs.writeFileSync(AUTOSTART_MARKER(), ''); } catch {} // the user's choice from now on
+}
+function setupAutostart() {
+  if (!shouldTurnOnFirstRun({ isPackaged: app.isPackaged, markerExists: fs.existsSync(AUTOSTART_MARKER()) })) return;
+  try { setAutostart(true); } catch (err) { console.error('start with Windows:', err); }
+}
+ipcMain.handle('autostart:get', (event) => (event.sender === mainWin?.webContents ? autostartState() : null));
+ipcMain.handle('autostart:set', (event, on) => {
+  if (event.sender !== mainWin?.webContents || typeof on !== 'boolean') return null;
+  if (!app.isPackaged) return autostartState();
+  try { setAutostart(on); } catch (err) { console.error('start with Windows:', err); }
+  return autostartState();
 });
 
 // ---- auto-update (lib/updater.js) ----

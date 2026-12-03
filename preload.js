@@ -3,6 +3,10 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('workspace', {
   toggleProtection: () => ipcRenderer.invoke('toggle-protection'),
   getProtection: () => ipcRenderer.invoke('get-protection'),
+  autostart: {
+    get: () => ipcRenderer.invoke('autostart:get'),
+    set: (on) => ipcRenderer.invoke('autostart:set', !!on),
+  },
   // Hide with a mouse corner: null (off) or 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'.
   corner: {
     get: () => ipcRenderer.invoke('corner:get'),
