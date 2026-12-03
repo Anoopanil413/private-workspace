@@ -98,3 +98,41 @@ test('a test feed is ignored in the installed app', async () => {
   await flush();
   assert.equal(au.feed, null);
 });
+
+const { shouldInstallNow, nextAttempt, planResume, IDLE_INSTALL_S } = require('../lib/updater');
+
+test('shouldInstallNow: right after a hidden login start, or after 20 idle minutes away from the app; never while busy', () => {
+  assert.equal(IDLE_INSTALL_S, 20 * 60);
+  const base = { startedHidden: false, everShown: true, idleSeconds: 0, focused: true, busy: false };
+  assert.equal(shouldInstallNow(base), null);
+  assert.equal(shouldInstallNow({ ...base, startedHidden: true, everShown: false, focused: false }), 'login');
+  assert.equal(shouldInstallNow({ ...base, startedHidden: true, everShown: true, focused: false }), null); // shown since
+  assert.equal(shouldInstallNow({ ...base, idleSeconds: 1200, focused: false }), 'idle');
+  assert.equal(shouldInstallNow({ ...base, idleSeconds: 1199, focused: false }), null);
+  assert.equal(shouldInstallNow({ ...base, idleSeconds: 5000, focused: true }), null); // in front of the user
+  // A video call or music: not even after a long idle time.
+  assert.equal(shouldInstallNow({ ...base, idleSeconds: 5000, focused: false, busy: true }), null);
+  assert.equal(shouldInstallNow({ ...base, startedHidden: true, everShown: false, focused: false, busy: true }), null);
+});
+
+test('nextAttempt: what is written before an automatic install; at most 2 tries per version', () => {
+  const now = 1000;
+  assert.deepEqual(nextAttempt(null, '1.3.0', { hidden: true, now }), { version: '1.3.0', hidden: true, at: now, tries: 1 });
+  assert.deepEqual(nextAttempt({ version: '1.3.0', hidden: false, at: 1, tries: 1 }, '1.3.0', { hidden: false, now }),
+    { version: '1.3.0', hidden: false, at: now, tries: 2 });
+  assert.equal(nextAttempt({ version: '1.3.0', hidden: false, at: 1, tries: 2 }, '1.3.0', { hidden: false, now }), null);
+  assert.equal(nextAttempt({ version: '1.2.9', hidden: false, at: 1, tries: 2 }, '1.3.0', { hidden: false, now }).tries, 1);
+});
+
+test('planResume: after the restart, hidden again if it was, and "updated" only when the version really changed', () => {
+  const now = 100 * 60 * 1000;
+  const saved = (o) => ({ version: '1.3.0', hidden: true, at: now - 60 * 1000, tries: 1, ...o });
+  assert.deepEqual(planResume(saved(), { now, currentVersion: '1.3.0' }), { startHidden: true, updatedTo: '1.3.0', keep: false });
+  assert.deepEqual(planResume(saved({ hidden: false }), { now, currentVersion: '1.3.0' }), { startHidden: false, updatedTo: '1.3.0', keep: false });
+  // The install didn't happen: the tries are kept, nothing is said.
+  assert.deepEqual(planResume(saved(), { now, currentVersion: '1.2.1' }), { startHidden: true, updatedTo: null, keep: true });
+  // Old (the app was opened by hand much later): not hidden.
+  assert.deepEqual(planResume(saved({ at: now - 60 * 60 * 1000 }), { now, currentVersion: '1.2.1' }), { startHidden: false, updatedTo: null, keep: true });
+  assert.deepEqual(planResume(null, { now, currentVersion: '1.2.1' }), { startHidden: false, updatedTo: null, keep: false });
+  assert.deepEqual(planResume({ version: 7 }, { now, currentVersion: '1.2.1' }), { startHidden: false, updatedTo: null, keep: false });
+});

@@ -18,7 +18,7 @@ const {
   validateDarkPrefs, darkModeFor, cdpCommandsFor, setSiteMode, setDefaultMode, emptyDarkPrefs, hostOf: darkHostOf,
 } = require('./lib/dark-mode');
 const { userDataToUse } = require('./lib/paths');
-const { createUpdater } = require('./lib/updater');
+const { createUpdater, shouldInstallNow, nextAttempt, planResume } = require('./lib/updater');
 
 // Keep the data in %APPDATA%\private-workspace (see lib/paths.js), before anything
 // reads it: notes, tabs, settings and the single-instance lock.
@@ -610,9 +610,13 @@ function setupSession() {
 // Started by Windows at login (lib/autostart.js): the window starts hidden, as after the
 // panic key. Only the first window; a window made later (macOS activate) shows.
 let launchHidden = startsHidden(process.argv);
+let startedHidden = false; // this run began hidden (login start, or resuming after an update)
+let everShown = false; // the workspace has been on screen in this run
 function createWindow() {
   const hiddenStart = launchHidden;
   launchHidden = false;
+  if (!mainWin) startedHidden = hiddenStart;
+  if (!hiddenStart) everShown = true;
   mainWin = new BrowserWindow({
     show: !hiddenStart,
     width: 1100,
@@ -631,6 +635,7 @@ function createWindow() {
     },
   });
   if (hiddenStart) panic.startHidden(mainWin);
+  mainWin.on('show', () => { everShown = true; });
   // `npm run preview` shows the feature-preview mock-ups instead of the workspace.
   const page = process.argv.includes('--preview') ? 'preview.html' : 'index.html';
   mainWin.loadFile(path.join(__dirname, page));
@@ -1318,7 +1323,14 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   setupSession();
   const guarded = nativeGuard.start();
+  const resumed = startResume();
   createWindow();
+  if (resumed.updatedTo) {
+    // Said when the workspace is on screen (it may have restarted hidden).
+    const tell = () => notifyHost(`Updated to version ${resumed.updatedTo}.`);
+    if (mainWin.isVisible()) mainWin.webContents.once('did-finish-load', tell);
+    else mainWin.once('show', () => setTimeout(tell, 300));
+  }
   setupAutostart();
   if (!guarded && process.platform === 'win32') {
     mainWin.webContents.once('did-finish-load', () => notifyHost(
@@ -1375,7 +1387,7 @@ function startUpdater() {
     isPackaged: app.isPackaged,
     testFeedUrl: process.env.PW_UPDATE_TEST_FEED || null,
     log: (msg) => console.log(`[updater] ${msg}`),
-    onReady: (version) => { readyVersion = version; sendUpdateReady(); },
+    onReady: (version) => { readyVersion = version; sendUpdateReady(); watchForQuietMoment(); },
   });
   updater.start();
   // Tell the page again after it reloads.
@@ -1385,10 +1397,62 @@ function sendUpdateReady() {
   if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('update:ready', { version: readyVersion });
 }
 
+// update-resume.json (lib/updater.js nextAttempt / planResume): written just before an
+// update installs; read at the next start.
+const RESUME_FILE = () => path.join(app.getPath('userData'), 'update-resume.json');
+function readResumeFile() {
+  try { return JSON.parse(fs.readFileSync(RESUME_FILE(), 'utf8')); } catch { return null; }
+}
+function startResume() {
+  const plan = planResume(readResumeFile(), { now: Date.now(), currentVersion: app.getVersion() });
+  if (!plan.keep) fs.promises.unlink(RESUME_FILE()).catch(() => {});
+  if (plan.startHidden) launchHidden = true; // it was hidden when the update installed
+  return plan;
+}
+
+// Installing without asking when nobody is using the workspace (lib/updater.js
+// shouldInstallNow): checked every minute once an update is downloaded.
+let quietTimer = null;
+let autoInstalling = false;
+function watchForQuietMoment() {
+  if (quietTimer) return;
+  const tick = () => { maybeAutoInstall().catch((err) => console.error('automatic update:', err)); };
+  quietTimer = setInterval(tick, 60 * 1000);
+  if (quietTimer.unref) quietTimer.unref();
+  setTimeout(tick, 5000); // straight away after a hidden login start
+}
+// Sound playing, a camera or microphone in use, or a quick note being typed.
+function busyNow() {
+  const audible = webContents.getAllWebContents().some((w) => !w.isDestroyed() && w.isCurrentlyAudible());
+  const media = [...mediaLive.values()].some((frames) => frames.size > 0);
+  return audible || media || !!(quickWin && !quickWin.isDestroyed() && quickWin.isVisible());
+}
+async function maybeAutoInstall() {
+  if (autoInstalling || !updater || !readyVersion || !mainWin || mainWin.isDestroyed()) return;
+  const when = shouldInstallNow({
+    startedHidden, everShown, busy: busyNow(),
+    idleSeconds: powerMonitor.getSystemIdleTime(), focused: !!BrowserWindow.getFocusedWindow(),
+  });
+  if (!when) return;
+  const record = nextAttempt(readResumeFile(), readyVersion, { hidden: panic.isHidden() || !everShown, now: Date.now() });
+  if (!record) return; // tried twice already: it installs when the app closes
+  autoInstalling = true;
+  await fs.promises.writeFile(RESUME_FILE(), JSON.stringify(record));
+  // The page saves its last note edit and the open tabs, as for "Restart now".
+  mainWin.webContents.send('update:auto-install');
+  await new Promise((r) => setTimeout(r, 3000));
+  await waitForSaves();
+  console.log(`[updater] installing ${readyVersion} (${when})`);
+  updater.install();
+}
+
 // "Restart now": the installer closes this app, so everything is saved first. The page
 // has already sent its pending note and tab changes before asking.
 ipcMain.handle('update:install', async (event) => {
   if (event.sender !== mainWin?.webContents || !updater || !readyVersion) return false;
+  const saved = readResumeFile();
+  const tries = saved && saved.version === readyVersion ? saved.tries || 0 : 0;
+  await fs.promises.writeFile(RESUME_FILE(), JSON.stringify({ version: readyVersion, hidden: false, at: Date.now(), tries })).catch(() => {});
   await waitForSaves();
   updater.install();
   return true;

@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('workspace', {
     fn(String(msg && msg.text), { sticky: Boolean(msg && msg.sticky) })),
   onUpdateReady: (fn) => ipcRenderer.on('update:ready', (_e, msg) => fn({ version: String(msg && msg.version) })),
   installUpdate: () => ipcRenderer.invoke('update:install'),
+  onUpdateAutoInstall: (fn) => ipcRenderer.on('update:auto-install', () => fn()),
   // Right-click menu picks: copy a link/image address, or an image from a page.
   copyText: (text) => ipcRenderer.invoke('page:copy-text', String(text)),
   copyImage: (webContentsId, x, y, src) => ipcRenderer.invoke('page:copy-image', { webContentsId, x, y, src: String(src || '') }),

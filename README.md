@@ -26,11 +26,23 @@ The installer isn't code-signed, so the first time Windows shows **"Windows prot
 Your notes, tabs and settings live in `%APPDATA%\\private-workspace`, the same folder `npm start` uses, so they
 carry over between the installed app and a development run.
 
+**Start with Windows** is on after you install (the **⏻ Start with Windows** button in the top bar turns it off or
+on). The workspace then starts **hidden** when Windows starts, as if you had pressed the panic key: press
+**Ctrl+Shift+H**, or open the app from its icon, to show it. Running with `npm start` never adds it to Windows' start.
+
 ## Updates
 
-The installed app updates itself from this repository's GitHub Releases. It checks when it starts and every 6
-hours, downloads a new version quietly in the background, then shows **"Version X is ready. It installs when you
-close the app."** with a **Restart now** button. Your last note edit and open tabs are saved before it restarts.
+The installed app updates itself from this repository's GitHub Releases: you never run an installer again. It checks
+when it starts and every 6 hours and downloads a new version quietly in the background. Then it installs it on its
+own, without asking, when nobody is using the workspace:
+
+- right after the PC starts (the workspace starts hidden, before you've shown it), or
+- after 20 minutes away from the PC with the workspace not in front,
+
+never while a tab plays sound or uses the camera or microphone, or while a quick note is open. Your last note edit and
+open tabs are saved first, the new version opens your tabs again, and a workspace that was hidden stays hidden. It
+says **"Updated to version X"** when you next see it. It also installs when you close the app, or at once with
+**Restart now** on the **"Version X is ready"** notice. If an install fails twice, it waits for you to close the app.
 If you're offline, or GitHub can't be reached, nothing is shown and it tries again later. It never installs an
 older version. (Running with `npm start` never checks for updates.)
 
@@ -334,7 +346,7 @@ file picker, which is also hidden.
 | Downloads | Saved straight to `Downloads\Private Workspace`, no Save dialog | — |
 | Notifications, location, screen sharing by sites | Denied (notifications would appear outside the window; the screen-share picker can't be protected) | — |
 | Camera and microphone | Never without asking: the app's own bar asks (Block / Allow once / Always for this site). "Allow once" ends when the tab leaves the site; "Always" is stored encrypted in `site-perms.enc`; Block isn't remembered. 🎥 🎙 show on a tab while it uses them | Unit-tested (`site-perms`); fake-device smoke test |
-| Exporting / importing notes | Export writes straight to `Downloads\Private Workspace` (no Save dialog): **encrypted** `.pwnotes` (your password, scrypt + AES-256-GCM; opens on any PC) or plain `.txt` (formatting removed; checklists as `[x]` / `[ ]`). Import uses the app's own Open dialog and adds notes without duplicating ones you have: `.pwnotes` keeps all formatting, `.md` files are converted to formatted notes, other text files come in as plain lines | Unit-tested (`notes-export`) |
+| Exporting / importing notes | Export writes straight to `Downloads\Private Workspace` (no Save dialog): **encrypted** `.pwnotes` (your password, scrypt + AES-256-GCM; opens on any PC), **Markdown** (a `notes-YYYY-MM-DD-markdown` folder with one `.md` per note named by its title, formatting kept as Markdown, checklists as `- [x]`, pictures in `images/`, each file dated by the note's last change; for Obsidian, VS Code, Notion…) or plain `.txt` (formatting removed; checklists as `[x]` / `[ ]`). Markdown and `.txt` are **not encrypted**. Import uses the app's own Open dialog and adds notes without duplicating ones you have: `.pwnotes` keeps all formatting, `.md` files are converted to formatted notes, other text files come in as plain lines | Unit-tested (`notes-export`) |
 | Bright pages lighting up the room | **Dark mode for websites** (🌙 button next to the address bar), per site: *Normal (as Windows)*, *Site's dark theme* (asks the site for its own dark design), or *Force dark* (darkens any page). "Use for all sites" sets the default. Choices are stored encrypted | Unit-tested (`dark-mode`); brightness measured on real pages |
 | People looking at your screen | **Blur when away** (on by default, ◐ button in the top bar): while another app is in front, everything in the workspace, web pages included, is blurred, and it clears when you click back in | Unit-tested (`blur`); blur measured on a real capture |
 | Your open tabs | Saved encrypted (Windows DPAPI) in `session.enc` and reopened on the next start. Only the tab you were on loads straight away; the others load when you click them | Unit-tested (`secure-store`, `session`) |

@@ -1148,8 +1148,14 @@
   });
 
   // ---- updates (lib/updater.js): a downloaded version installs on quit, or now ----
+  // Installing on its own while nobody uses the workspace (main.js maybeAutoInstall):
+  // the last note edit and the open tabs are saved first.
+  window.workspace.onUpdateAutoInstall(async () => {
+    await notesUI.flush();
+    saveSessionNow();
+  });
   window.workspace.onUpdateReady(({ version }) => {
-    showNotice(`Version ${version} is ready. It installs when you close the app.`, {
+    showNotice(`Version ${version} is ready. It installs by itself when you're away from the PC, or when you close the app.`, {
       sticky: true,
       action: {
         label: 'Restart now',
