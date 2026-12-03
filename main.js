@@ -32,6 +32,7 @@ const { createUpdater } = require('./lib/updater');
   }
 }
 const notesExport = require('./lib/notes-export');
+const { notesToMarkdown } = require('./lib/notes-markdown');
 const { machineTag, backupName, isDue, toPrune, isOurTemp, shrank, errorMessage, validateBackup, MAX_ANCHORS } = require('./lib/backup');
 const { routeWindowOpen, tabName } = require('./lib/window-routing');
 const { createAdblock } = require('./lib/adblock');
@@ -996,10 +997,11 @@ ipcMain.handle('notes:save', async (event, data) => {
 // outside this process and would be visible to capture).
 ipcMain.handle('notes:export', async (event, { kind, password } = {}) => {
   if (event.sender !== mainWin?.webContents) return { ok: false, code: 'NOT_ALLOWED' };
-  if (kind !== 'pwnotes' && kind !== 'txt') return { ok: false, code: 'BAD_KIND' };
+  if (kind !== 'pwnotes' && kind !== 'txt' && kind !== 'md') return { ok: false, code: 'BAD_KIND' };
   try {
     await notesStore.whenIdle();
     const { data } = await notesStore.load();
+    if (kind === 'md') return await exportMarkdown(data);
     const bytes = kind === 'pwnotes'
       ? await notesExport.encryptExport(data, password)
       : Buffer.from(notesExport.toText(data), 'utf8');
@@ -1153,6 +1155,30 @@ ipcMain.handle('backup:off', async (event) => {
     return { ok: false, error: err.message };
   }
 });
+
+// Markdown: a folder with one .md per note (lib/notes-markdown.js) and images/, for use in
+// other apps. Each file's modified time is its note's last change.
+async function exportMarkdown(data) {
+  const dir = path.join(app.getPath('downloads'), 'Private Workspace');
+  const stem = `notes-${new Date().toISOString().slice(0, 10)}-markdown`;
+  let folder = path.join(dir, stem);
+  for (let k = 2; await fs.promises.stat(folder).then(() => true, () => false); k++) folder = path.join(dir, `${stem} (${k})`);
+  const { files, images } = notesToMarkdown(data);
+  await fs.promises.mkdir(folder, { recursive: true });
+  for (const f of files) {
+    const file = path.join(folder, f.name);
+    await fs.promises.writeFile(file, f.text, 'utf8');
+    const when = new Date(f.updated);
+    await fs.promises.utimes(file, when, when).catch(() => {});
+  }
+  if (images.length) {
+    await fs.promises.mkdir(path.join(folder, 'images'), { recursive: true });
+    for (const img of images) await fs.promises.writeFile(path.join(folder, 'images', img.name), img.bytes);
+  }
+  notifyHost(`Exported ${files.length} notes as Markdown to Downloads\\Private Workspace\\${path.basename(folder)}. `
+    + 'These files are NOT encrypted, and opening them in another app is visible to capture.');
+  return { ok: true, file: folder };
+}
 
 // Import: the Open dialog is shown from this process, so native-guard protects it.
 // Picked files wait here (by token) for the password, for at most 5 minutes.
